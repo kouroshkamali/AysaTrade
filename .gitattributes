@@ -1,0 +1,4 @@
+*.mq5 -text
+*.ex5 binary
+*.pdf binary
+*.png binary
