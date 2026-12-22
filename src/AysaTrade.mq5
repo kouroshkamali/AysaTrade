@@ -11,7 +11,7 @@
 //+------------------------------------------------------------------+
 #property copyright "Aysa Trade"
 #property link      "https://aysatrade.ir"
-#property version   "2.64"
+#property version   "2.65"
 #property description "Aysa Trade (آیسا ترید) - professional trade management panel for MetaTrader 5\nابزار حرفه‌ای مدیریت معاملات در متاتریدر ۵\nhttps://aysatrade.ir   info@aysatrade.ir"
 #include <Trade\Trade.mqh>
 #include <Canvas\Canvas.mqh>
@@ -19,7 +19,7 @@
 #define TA_NAME "Aysa Trade"
 #define TA_SITE "aysatrade.ir"
 #define TA_MAIL "info@aysatrade.ir"
-#define TA_VER "v2.6.4"
+#define TA_VER "v2.6.5"
 #define TA_CMT "Aysa Trade " TA_VER     // default order comment (fits the 31-character broker limit)
 
 enum ENUM_TA_LANG   { LANG_EN=0, LANG_FA=1 };
@@ -352,12 +352,12 @@ string g_tipsEn[]={
  "go14|Statistics of the closed trades of this account",
  "e_gSpr|Maximum spread in points for a new MARKET order of the panel. Wider spread = the order is not sent (0 = off)",
  "e_gLot|Maximum volume of one new order of the panel. A bigger lot is not sent (0 = off)",
- "e_gTrd|Maximum number of new trades per server day (all symbols; trades opened outside the panel count too). When reached, the panel sends no new order (0 = off)",
+ "e_gTrd|Maximum number of new trades per server day (all symbols; trades opened outside the panel and waiting pending orders count too). When reached, the panel sends no new order (0 = off)",
  "e_gExp|Life of a new pending order in minutes; the broker deletes it after that (0 = no expiration). Not for virtual pending orders",
  "b_gAtr|Set the SL box to ATR x multiplier (last closed candle of this chart's timeframe)","e_gAtrM|ATR multiplier","e_gAtrP|ATR period",
- "t_ssl|Smart SL: a HIDDEN (virtual) SL closes the trade only when a candle of this chart's timeframe CLOSES beyond it, so a wick does not stop you out. WARNING: until the candle closes the loss can grow far past the SL",
+ "t_ssl|Smart SL: a HIDDEN (virtual) SL closes the trade only when a candle CLOSES beyond it (timeframe of the chart on which you turn this on), so a wick does not stop you out. WARNING: until the candle closes the loss can grow far past the SL",
  "t_avg|Line at the breakeven price of all positions of this symbol together (2 or more; swap and commission not included)",
- "t_tgm|Send important events to Telegram: order opened, SL / TP hit, prop, auto pilot and line alerts. Needs the bot token and chat id in the EA inputs. Sending can take up to 3 seconds",
+ "t_tgm|Send important events to Telegram: order opened, SL / TP hit, prop, auto pilot and line alerts. Needs the bot token and chat id in the EA inputs. If Telegram cannot be reached, the EA waits before it tries again",
  "b_tgT|Send a test message to Telegram",
  "b_gsR|Read the account history again", "shot|Save a screenshot of the chart (MQL5/Files folder)",
  "min|Minimize / restore the panel",
@@ -407,17 +407,17 @@ string g_tipsEn[]={
  "t_trail|Trailing stop on / off","tr_name|Trailing type (click = open the list)","b_trtf|Timeframe of the trailing indicator (click = list)",
  "c_p3|Moving-average method (click = list)",
  "t_be|Breakeven: move the SL to the entry after the given profit","e_betrig|Profit needed to activate","e_belock|Profit locked in",
- "t_ltr|Limit orders follow the market and keep their distance","e_lstep|Minimum price move (points) before an order is moved",
+ "t_ltr|Limit orders follow the market: when the price moves away, the order follows at its distance (Buy Limit only up, Sell Limit only down); when the price comes back the order stays and can be filled","e_lstep|Minimum price move (points) before an order is moved",
  "t_vsl|SL/TP of new orders are not sent to the broker but kept inside the EA","b_hide|Hide the SL/TP of open positions","b_unhide|Send the hidden SL/TP back to the broker",
  "e_ttime|Execution time (broker server time): yyyy.mm.dd hh:mi","b_tnow|Five minutes from now","b_tord|Action type (click = open the list)","b_tadd|Add to the list",
  "c_theme|Panel theme. Custom = your own colors (Colors page)","e_cust|Base amount for the % Custom method","e_slip|Maximum allowed slippage (points)",
- "t_conf|Ask for confirmation before sending an order","t_snd|Sound alerts (trade opened / closed, SL, warnings). A test sound plays when switched on",
+ "t_conf|Ask before sending an order: press the same button again within 8 seconds to send it (Draw trade never asks)","t_snd|Sound alerts (trade opened / closed, SL, warnings). A test sound plays when switched on",
  "t_ashot|Automatic screenshot on trades",
  "t_hk|Hotkeys Ctrl+Shift+letter. The default letters (U buy, J sell, X close all, V lines, Q draw) do not clash with MetaTrader's own shortcuts and can be changed in the EA inputs",
  "t_posvis|Show the tools of open positions and pending orders on the chart",
  "t_age|Show next to each open trade how long ago it was opened. The box is red at first and fades to the normal color (some brokers and prop firms do not allow closing a trade too early)",
  "e_ageF|Seconds the trade age box needs to fade from red to the normal color (0 = no red). With Prop rules on and a Min hold, the Min hold is used",
- "t_prop|Prop-firm guard on / off","c_prA|Action at the limit: close everything and block trading until the next day, or only alert",
+ "b_prU|Open the block again (press twice). It stays blocked while a loss limit is still used up","t_prop|Prop-firm guard on / off","c_prA|Action at the limit: close everything and block trading until the next day, or only alert",
  "e_prDL|Daily loss limit","c_prDT|Unit of the daily limit: percent of the day base, or money",
  "e_prML|Maximum loss (max drawdown)","c_prMT|Unit of the maximum loss: percent of the initial balance, or money",
  "c_prDD|Static: fixed floor from the initial balance. Trailing: the floor rises with the highest equity (up to the initial balance)",
@@ -428,7 +428,7 @@ string g_tipsEn[]={
  "e_prMH|Minimum holding time of a profitable trade (seconds). Until then the EA does not close the profitable trade and shows a timer on its box (0 = off)",
  "e_prOR|Maximum simultaneous open risk (percent of balance): total loss of all positions and pending orders if every SL is hit. A new order that exceeds it is blocked (0 = off)",
  "t_dentry|Draw a trade: drag on the chart from the entry to the SL and release. Lot from the risk, TP from RR. Near the current price = Market, farther = Stop/Limit",
- "t_ap|Emergency Auto Pilot: for when you cannot watch the trade. Turns on breakeven, trailing, profit lock ... for all positions of this symbol (settings: Setup › Pilot)",
+ "t_ap|Emergency Auto Pilot: for when you cannot watch the trade. Turns on breakeven, trailing, profit lock ... for all positions of this symbol; with several panels, for the symbol of every panel (settings: Setup › Pilot)",
  "u_tr0|Parameter unit: points","u_tr1|Parameter unit: R = the initial SL distance of each trade. Example: Start 1.5 = when the profit reaches 1.5 x the risk",
  "u_be0|Unit: points","u_be1|Unit: R = the initial SL distance of each trade",
  "u_pt0|Unit of the level distances: points","u_pt1|Unit of the level distances: R = the initial SL distance of each trade",
@@ -469,7 +469,7 @@ string g_trEN[]={
  "Order failed:","Modify failed:","Close failed #","Delete failed","Restore failed","Hide failed:","Expiration failed:","OCO linked with #",
  "reached","deleted","blocked","spread",
  "Start = profit needed before trailing begins.","Uses symbol / magic filters of the Close tab.","R = the trade's own initial SL distance.",
- "Limit orders follow price at the same distance.","Virtual levels work only while the EA runs.","0 = auto (evenly spaced in TP/SL).",
+ "Limit orders follow the price, never away from it.","Virtual levels work only while the EA runs.","0 = auto (evenly spaced in TP/SL).",
  "Toggle ON = plan for every new position.","Close all if total P/L reaches","#RRGGBB or R,G,B. Editing selects Custom.",
  "R = initial SL distance of each trade. 0 = off.","Push needs MetaQuotes ID in Tools > Options.","Hotkeys = Ctrl+Shift + key (change in EA inputs):",
  "Prop rules OFF","LIMIT HIT - trading blocked","LIMIT REACHED","WARNING:","OK - within limits","Day base","Daily floor","Today P/L","Left",
@@ -497,7 +497,7 @@ string g_trFA[]={
  "سفارش ناموفق:","تغییر ناموفق:","بستن ناموفق #","حذف ناموفق","بازگردانی ناموفق","مخفی کردن ناموفق:","انقضا ناموفق:","OCO وصل شد به #",
  "رسید","حذف شد","قفل شد","اسپرد",
  "Start = سود لازم پیش از شروع تریلینگ.","فیلتر نماد / مجیک صفحه Close اعمال می‌شود.","R = فاصله SL اولیه همان معامله.",
- "سفارش‌های Limit با همان فاصله همراه قیمت می‌روند.","سطوح مجازی فقط وقتی اکسپرت روشن است کار می‌کنند.","مقدار ۰ = خودکار (تقسیم مساوی در TP/SL).",
+ "سفارش‌های Limit فقط به سمت قیمت جابه‌جا می‌شوند.","سطوح مجازی فقط وقتی اکسپرت روشن است کار می‌کنند.","مقدار ۰ = خودکار (تقسیم مساوی در TP/SL).",
  "روشن = برنامه برای هر معامله جدید.","بستن همه وقتی سود/زیان کل برسد به","#RRGGBB یا R,G,B. ویرایش = تم Custom.",
  "R = فاصله SL اولیه هر معامله. ۰ = خاموش.","Push به MetaQuotes ID در Tools > Options نیاز دارد.","میانبرها = Ctrl+Shift + کلید (در تنظیمات اکسپرت):",
  "قوانین پراپ خاموش","حد شکسته شد - معامله قفل است","به حد رسید","هشدار:","OK - در محدوده مجاز","مبنای روز","کف روزانه","سود/زیان امروز","مانده",
@@ -617,12 +617,12 @@ string g_tips[]={
  "go14|آمار معاملات بسته‌شده این حساب",
  "e_gSpr|حداکثر اسپرد (پوینت) برای سفارش Market جدید از پنل. اگر اسپرد بیشتر باشد سفارش فرستاده نمی‌شود (۰ = خاموش)",
  "e_gLot|حداکثر حجم یک سفارش جدید از پنل. لات بزرگ‌تر فرستاده نمی‌شود (۰ = خاموش)",
- "e_gTrd|حداکثر تعداد معامله جدید در هر روز سرور (همه نمادها؛ معاملات بازشده بیرون از پنل هم شمرده می‌شوند). بعد از آن پنل سفارش جدید نمی‌فرستد (۰ = خاموش)",
+ "e_gTrd|حداکثر تعداد معامله جدید در هر روز سرور (همه نمادها؛ معاملات بیرون از پنل و سفارش‌های معلق منتظر هم شمرده می‌شوند). بعد از آن پنل سفارش جدید نمی‌فرستد (۰ = خاموش)",
  "e_gExp|عمر سفارش معلق جدید به دقیقه؛ بعد از آن بروکر سفارش را حذف می‌کند (۰ = بدون انقضا). برای سفارش معلق مجازی نیست",
  "b_gAtr|کادر SL را برابر ATR ضرب در ضریب می‌گذارد (آخرین کندل بسته‌شده تایم‌فریم همین نمودار)","e_gAtrM|ضریب ATR","e_gAtrP|دوره ATR",
- "t_ssl|Smart SL: حد ضرر مخفی (مجازی) فقط وقتی معامله را می‌بندد که یک کندل تایم‌فریم همین نمودار آن‌طرف SL بسته شود، تا شدو کندل معامله را نبندد. هشدار: تا بسته شدن کندل، ضرر می‌تواند خیلی بیشتر از SL شود",
+ "t_ssl|Smart SL: حد ضرر مخفی (مجازی) فقط وقتی معامله را می‌بندد که یک کندل آن‌طرف SL بسته شود (تایم‌فریم نموداری که این دکمه را رویش روشن می‌کنید)، تا شدو کندل معامله را نبندد. هشدار: تا بسته شدن کندل، ضرر می‌تواند خیلی بیشتر از SL شود",
  "t_avg|خط قیمت سربه‌سر همه معاملات این نماد با هم (۲ معامله یا بیشتر؛ بدون سوآپ و کمیسیون)",
- "t_tgm|ارسال رویدادهای مهم به تلگرام: باز شدن سفارش، خوردن SL / TP، پراپ، اتوپایلت و هشدار خط. توکن ربات و Chat ID باید در ورودی‌های اکسپرت وارد شود. ارسال ممکن است تا ۳ ثانیه طول بکشد",
+ "t_tgm|ارسال رویدادهای مهم به تلگرام: باز شدن سفارش، خوردن SL / TP، پراپ، اتوپایلت و هشدار خط. توکن ربات و Chat ID باید در ورودی‌های اکسپرت وارد شود. اگر تلگرام در دسترس نباشد، اکسپرت مدتی صبر می‌کند و دوباره می‌فرستد",
  "b_tgT|ارسال پیام آزمایشی به تلگرام",
  "b_gsR|خواندن دوباره تاریخچه حساب", "shot|ثبت اسکرین‌شات از نمودار (ذخیره در پوشه MQL5/Files)",
  "min|کوچک / بزرگ کردن پنل",
@@ -672,16 +672,16 @@ string g_tips[]={
  "t_trail|روشن/خاموش تریلینگ استاپ","tr_name|نوع تریلینگ (کلیک = باز شدن لیست)","b_trtf|تایم‌فریم اندیکاتور تریلینگ (کلیک = لیست)",
  "c_p3|روش محاسبه میانگین متحرک (کلیک = لیست)",
  "t_be|بریک‌ایون: انتقال SL به قیمت ورود بعد از رسیدن سود به حد مشخص","e_betrig|سود لازم (پوینت) برای فعال شدن","e_belock|مقدار سود قفل‌شده (پوینت)",
- "t_ltr|سفارش‌های Limit همراه قیمت بازار حرکت کنند و فاصله‌شان حفظ شود","e_lstep|حداقل حرکت قیمت (پوینت) برای جابه‌جایی",
+ "t_ltr|وقتی قیمت از سفارش Limit دور می‌شود، سفارش با همان فاصله دنبالش می‌رود (Buy Limit فقط بالا، Sell Limit فقط پایین)؛ وقتی قیمت برمی‌گردد سفارش سر جایش می‌ماند تا پر شود","e_lstep|حداقل حرکت قیمت (پوینت) برای جابه‌جایی",
  "t_vsl|SL/TP معاملات جدید به بروکر فرستاده نشود و داخل اکسپرت بماند","b_hide|مخفی کردن SL/TP معاملات باز","b_unhide|برگرداندن SL/TP مخفی‌شده به بروکر",
  "e_ttime|زمان اجرا (ساعت سرور بروکر): yyyy.mm.dd hh:mi","b_tnow|پنج دقیقه بعد از حالا","b_tord|نوع عملیات (کلیک = باز شدن لیست)","b_tadd|افزودن به لیست",
  "c_theme|تم پنل. Custom = رنگ‌های دلخواه شما (صفحه Colors)","e_cust|مبنای روش % Custom","e_slip|حداکثر لغزش مجاز (پوینت)",
- "t_conf|پرسیدن تایید قبل از ثبت سفارش","t_snd|هشدار صوتی (باز/بسته شدن معامله، SL، هشدارها). با روشن کردن یک صدای آزمایشی پخش می‌شود",
+ "t_conf|تأیید قبل از ثبت سفارش: برای ارسال، همان دکمه را تا ۸ ثانیه دوباره بزنید (مداد هیچ‌وقت نمی‌پرسد)","t_snd|هشدار صوتی (باز/بسته شدن معامله، SL، هشدارها). با روشن کردن یک صدای آزمایشی پخش می‌شود",
  "t_ashot|اسکرین‌شات خودکار هنگام معامله",
  "t_hk|کلیدهای میانبر Ctrl+Shift+حرف. حروف پیش‌فرض (U خرید، J فروش، X بستن همه، V خطوط، Q رسم) با میانبرهای خود متاتریدر تداخل ندارند و در تنظیمات اکسپرت قابل تغییرند","t_posvis|نمایش ابزار معاملات باز و سفارش‌های معلق روی نمودار",
  "t_age|کنار هر معامله باز نشان می‌دهد چقدر از باز شدن آن گذشته است. کادر اول قرمز است و کم‌کم به رنگ عادی می‌رسد (بعضی بروکرها و پراپ فرم‌ها بستن خیلی زودِ معامله را نمی‌پذیرند)",
  "e_ageF|مدت (ثانیه) تا کادر عمر معامله از قرمز به رنگ عادی برسد (۰ = بدون قرمز). اگر قوانین پراپ روشن و Min hold تعیین شده باشد، همان Min hold به کار می‌رود",
- "t_prop|روشن/خاموش محافظ پراپ فرم","c_prA|عمل هنگام رسیدن به حد: بستن همه و قفل معامله تا روز بعد، یا فقط هشدار",
+ "b_prU|باز کردن قفل معامله (دو بار بزنید). تا وقتی حد ضرر پر باشد دوباره قفل می‌شود","t_prop|روشن/خاموش محافظ پراپ فرم","c_prA|عمل هنگام رسیدن به حد: بستن همه و قفل معامله تا روز بعد، یا فقط هشدار",
  "e_prDL|حد ضرر روزانه","c_prDT|واحد حد ضرر روزانه: درصد از مبنای روز یا مبلغ",
  "e_prML|حد ضرر کلی (Max drawdown)","c_prMT|واحد حد ضرر کلی: درصد از بالانس اولیه یا مبلغ",
  "c_prDD|Static: کف ثابت از بالانس اولیه. Trailing: کف همراه بیشترین اکوییتی بالا می‌رود (تا بالانس اولیه)",
@@ -692,7 +692,7 @@ string g_tips[]={
  "e_prMH|حداقل زمان نگهداری معامله سودده (ثانیه). تا این زمان نگذرد، اکسپرت معامله سودده را نمی‌بندد و روی کادر معامله تایمر نمایش داده می‌شود (۰ = خاموش)",
  "e_prOR|حداکثر ریسک باز همزمان (درصد بالانس): جمع ضرر همه معاملات و سفارش‌های Pending در صورت خوردن SL. سفارش جدیدی که از این حد عبور کند ثبت نمی‌شود (۰ = خاموش)",
  "t_dentry|ورود با کشیدن ماوس: روی نمودار از نقطه ورود تا SL بکشید و رها کنید. حجم از ریسک و TP از RR محاسبه می‌شود. نزدیک قیمت فعلی = Market، دورتر = Stop/Limit",
- "t_ap|اتوپایلت اضطراری: برای وقتی که نمی‌توانید مراقب معامله باشید. بریک‌ایون، تریلینگ، قفل سود و ... را برای همه معاملات این نماد فعال می‌کند (تنظیمات: Setup › Pilot)",
+ "t_ap|اتوپایلت اضطراری: برای وقتی که نمی‌توانید مراقب معامله باشید. بریک‌ایون، تریلینگ، قفل سود و ... را برای همه معاملات این نماد فعال می‌کند؛ با چند پنل، برای نماد هر پنل (تنظیمات: Setup › Pilot)",
  "u_tr0|واحد پارامترها: پوینت","u_tr1|واحد پارامترها: R = فاصله SL اولیه هر معامله. مثال: Start 1.5 یعنی وقتی سود به ۱.۵ برابر ریسک رسید",
  "u_be0|واحد: پوینت","u_be1|واحد: R = فاصله SL اولیه هر معامله",
  "u_pt0|واحد فاصله سطوح: پوینت","u_pt1|واحد فاصله سطوح: R = فاصله SL اولیه هر معامله",
@@ -896,9 +896,27 @@ string UrlEnc(string t)
   }
 
 bool g_tgWarn=false;
+// v2.6.5: messages wait in a queue and are sent from the timer, one per second. WebRequest stops the EA up to 3 s: before, each
+// event did that in the middle of the trade management. After a failure the queue rests 1 minute, then 5 minutes.
+string g_tgQ[]; ulong g_tgQT[]; ulong g_tgWait=0; int g_tgBad=0;
 bool TgSend(string m,bool test=false)
   {
-   if(!test && (Find("TA_t_tgm")<0 || !Tg("t_tgm"))) return false;
+   if(test) return TgPost(m,true);
+   if(Find("TA_t_tgm")<0 || !Tg("t_tgm") || MQLInfoInteger(MQL_TESTER)) return false;
+   int n=ArraySize(g_tgQ); if(n>=30) { ArrayRemove(g_tgQ,0,1); ArrayRemove(g_tgQT,0,1); n--; }
+   ArrayResize(g_tgQ,n+1); ArrayResize(g_tgQT,n+1); g_tgQ[n]=m; g_tgQT[n]=GetTickCount64();
+   return true;
+  }
+void TgFlush()                                            // from OnTimer
+  {
+   ulong now=GetTickCount64();
+   while(ArraySize(g_tgQ)>0 && now-g_tgQT[0]>900000) { ArrayRemove(g_tgQ,0,1); ArrayRemove(g_tgQT,0,1); }     // older than 15 minutes: no news any more
+   if(ArraySize(g_tgQ)==0 || now<g_tgWait) return;
+   if(TgPost(g_tgQ[0],false)) { g_tgBad=0; ArrayRemove(g_tgQ,0,1); ArrayRemove(g_tgQT,0,1); }
+   else { g_tgBad++; g_tgWait=GetTickCount64()+(g_tgBad==1?60000:300000); }
+  }
+bool TgPost(string m,bool test)
+  {
    if(InpTgToken=="" || InpTgChat=="")
      {
       if(test || !g_tgWarn) { g_tgWarn=true; ShowMsg(L("Telegram: enter the bot token and chat id in the EA inputs","تلگرام: توکن ربات و Chat ID را در ورودی‌های اکسپرت وارد کنید"),true); }
@@ -1327,7 +1345,7 @@ void SetCompact(bool on)
 void MirrorTg(string id,bool v) { if(Find("TA_"+id)>=0 && Tg(id)!=v) SetTg(id,v); }
 void SetIfNew(string id,string t) { int i=Find("TA_"+id); if(i>=0 && g_ct[i]!=t) SetT(id,t); }
 
-int g_cplSign=2;
+int g_cplSign=2, g_cfC=-1;           // last colors sent (reset when the theme changes: the labels get the normal color then)
 void UpdateCompact()
   {
    if(Find("TA_cfoot")<0) return;
@@ -1370,14 +1388,14 @@ void UpdateCompact()
    else if(news) foot=GetT("nw_t");
    if(StringLen(foot)>82) foot=StringSubstr(foot,0,80)+"..";
    SetIfNew("cfoot",foot);
-   static int fc=-1; int nc=news?1:0;
-   if(nc!=fc) { fc=nc; Pal p=g_pal[g_th]; SetC("cfoot",news?p.news:p.muted); }
+   int nc=news?1:0;
+   if(nc!=g_cfC) { g_cfC=nc; Pal p=g_pal[g_th]; SetC("cfoot",news?p.news:p.muted); }
   }
 
 //---------------------------------------------------------------- panel construction
 void BuildPanel()
   {
-   g_n=0; g_fm.Clear();
+   g_n=0; g_fm.Clear(); g_cplSign=2; g_cfC=-1;
    g_cvOk=false; g_bgH=-1;
    g_ctKey1=""; g_ctKey2=""; g_ctTx1=""; g_ctTx2="";   // the timer labels were deleted with the panel objects
    DrawBg(400,true);
@@ -1561,7 +1579,7 @@ void BuildBE()
    AddLbl("l15",P,10,174,"Lock profit (pts)");  AddEdt("e_belock",P,X2(1),170,W2,22,"10");
    AddBtn("t_ltr",P,X2(0),204,W2,22,"Limit trailing",R_TOG);
    AddLbl("l16",P,10,236,"Min step (pts)");     AddEdt("e_lstep",P,X2(1),232,W2,22,"10");
-   AddNote("tl",P,10,260,"Limit orders follow price at the same distance.");
+   AddNote("tl",P,10,260,"Limit orders follow the price, never away from it.");
    AddBtn("t_vsl",P,8,284,RX-8,22,"Virtual SL/TP for new orders",R_TOG);
    AddBtn("b_hide",P,X2(0),310,W2,22,"Hide SL/TP (open)");
    AddBtn("b_unhide",P,X2(1),310,W2,22,"Show SL/TP (open)");
@@ -1603,6 +1621,7 @@ void BuildProp()
    AddLbl("q8",P,10,y+4,"Day start (srv h)"); AddEdt("e_prH",P,X4(3),y,W4,22,"0");                                 y+=30;
    for(int i=0;i<6;i++) { AddNote("pr"+IntegerToString(i<5?i:6),P,10,y,""); y+=15; }
    AddLbl("pr5",P,10,y+2,Tx("Prop rules OFF"),9,ANCHOR_LEFT_UPPER,true);
+   AddBtn("b_prU",P,X4(3),y,W4,20,"Unlock"); SetHid("b_prU",true);                  // v2.6.5: shown only while trading is blocked
   }
 
 void BuildSettings()
@@ -2008,12 +2027,58 @@ void RefreshColorPage()
 //| Part 2 : symbol helpers, risk, orders, closing, lines, live UI   |
 //+------------------------------------------------------------------+
 CTrade g_trade;
+
+//---------------------------------------------------------------- v2.6.5 account / connection state
+// Right after the terminal starts (or another login) the EA already runs while the account is not loaded yet: balance and
+// equity are 0 and the position / order lists are empty. Without a check, that looked like "every trade is closed"
+// (hidden SL/TP, part plans and OCO links were deleted) and like a 100 % loss (prop limit reached).
+// g_acctUp = account data can be trusted (prop, caps, virtual pendings, auto pilot time);
+// g_ready  = connected for 5 s without a break: missing trades are really gone (clean-ups).
+bool  g_acctUp=false, g_ready=false, g_upOnce=false;
+ulong g_upT=0; long g_upAcc=0;
+void ConnCheck()
+  {
+   long acc=AccountInfoInteger(ACCOUNT_LOGIN);
+   bool up=(TerminalInfoInteger(TERMINAL_CONNECTED)!=0 && acc>0 && AccountInfoDouble(ACCOUNT_EQUITY)!=0);
+   if(acc!=g_upAcc) { g_upAcc=acc; g_upOnce=false; g_upT=0; }
+   if(!up) { g_upT=0; g_acctUp=false; g_ready=false; return; }
+   if(acc!=g_dataAcc) DataAccount(acc);                 // the files of this account were not loaded yet
+   if(g_upT==0) g_upT=GetTickCount64();
+   g_ready=(GetTickCount64()-g_upT>=5000 || MQLInfoInteger(MQL_TESTER)!=0);   // Strategy Tester: always loaded, and its time runs faster than this counter
+   if(g_ready) g_upOnce=true;
+   g_acctUp=g_upOnce;                                   // a short break later: trusted again at once
+  }
+
+// true when the item k (a ticket that can no longer be found) has been missing for 5 s: while a pending order is being
+// filled it is for a moment neither an order nor a position
+string g_goK[]; ulong g_goT[];
+bool GoneFor(string k)
+  {
+   int n=ArraySize(g_goK);
+   for(int i=0;i<n;i++) if(g_goK[i]==k) return GetTickCount64()-g_goT[i]>=5000;
+   ArrayResize(g_goK,n+1); ArrayResize(g_goT,n+1); g_goK[n]=k; g_goT[n]=GetTickCount64();
+   return false;
+  }
+void GoneClear(string k)
+  {
+   int n=ArraySize(g_goK);
+   for(int i=0;i<n;i++)
+      if(g_goK[i]==k) { g_goK[i]=g_goK[n-1]; g_goT[i]=g_goT[n-1]; ArrayResize(g_goK,n-1); ArrayResize(g_goT,n-1); return; }
+  }
 bool   g_mdown=false;
 double g_epx=0;            // pending entry price used by the entry line
 
 double PtOf(string s) { return SymbolInfoDouble(s,SYMBOL_POINT); }
 int    DgOf(string s) { return (int)SymbolInfoInteger(s,SYMBOL_DIGITS); }
 string Cur()          { return AccountInfoString(ACCOUNT_CURRENCY); }
+
+// v2.6.5: price on the symbol's tick grid (index CFDs / futures: tick size can be bigger than the point; such a price was refused)
+double NormPx(string s,double p)
+  {
+   double ts=SymbolInfoDouble(s,SYMBOL_TRADE_TICK_SIZE);
+   if(ts>0) p=MathRound(p/ts)*ts;
+   return NormalizeDouble(p,DgOf(s));
+  }
 
 int LotDg(double step)
   {
@@ -2030,6 +2095,24 @@ double NormLot(string s,double lot)
    if(lot<mn) lot=mn;
    if(lot>mx) lot=mx;
    return NormalizeDouble(lot,LotDg(st));
+  }
+
+// v2.6.5: volume of a partial close that leaves the trade open: at least the minimum lot closed AND the minimum lot left.
+// 0 = not possible. Before, 50 % of a minimum-lot trade closed the whole trade without a word.
+double PartVol(string s,double cur,double want)
+  {
+   double mn=SymbolInfoDouble(s,SYMBOL_VOLUME_MIN), v=NormLot(s,want);
+   if(v>cur-mn+1e-9) { if(cur-mn<mn-1e-9) return 0; v=NormLot(s,cur-mn); }
+   return v;
+  }
+
+// symbol kept in a 16-character field of the files: a longer name is found again by its first 15 characters
+string SymOf(const uchar &a[])
+  {
+   string t=CharArrayToString(a,0,15);
+   if(StringLen(t)<15 || StringSubstr(_Symbol,0,15)==t) return StringLen(t)<15?t:_Symbol;
+   for(int i=SymbolsTotal(true)-1;i>=0;i--) { string n=SymbolName(i,true); if(StringSubstr(n,0,15)==t) return n; }
+   return t;
   }
 
 //---------------------------------------------------------------- risk
@@ -2118,17 +2201,27 @@ void DelVPat(int i)
    ArrayResize(g_vp,n-1);
   }
 
-ulong ResultPosId()
+ulong ResultPosId(string s)
   {
+   // v2.6.5: on a netting account the position keeps the ticket of its first order
+   if(AccountInfoInteger(ACCOUNT_MARGIN_MODE)!=ACCOUNT_MARGIN_MODE_RETAIL_HEDGING && PositionSelect(s)) return (ulong)PositionGetInteger(POSITION_TICKET);
    ulong d=g_trade.ResultDeal();
    if(d>0 && HistoryDealSelect(d)) return (ulong)HistoryDealGetInteger(d,DEAL_POSITION_ID);
    return g_trade.ResultOrder();
   }
 
-bool ConfirmOrder(string t)
+// v2.6.5: "Confirm orders" = click the same button again. The old dialog stopped the EA (hidden SL, trailing...) until it was
+// answered, and the order then went out with the SL of the old price.
+string g_cfK=""; ulong g_cfT=0; bool g_noAsk=false;
+bool ConfirmOrder(string key,string t)
   {
-   if(!Tg("t_conf")) return true;
-   return MessageBox(t,"Aysa Trade - confirm order",MB_YESNO|MB_ICONQUESTION)==IDYES;
+   if(!Tg("t_conf") || g_noAsk) return true;
+   ulong now=GetTickCount64();
+   if(key==g_cfK && now-g_cfT<400) return false;                    // a double click is not a confirmation
+   if(key==g_cfK && now-g_cfT<=8000) { g_cfK=""; return true; }
+   g_cfK=key; g_cfT=now;
+   ShowMsg(L("CONFIRM: ","تأیید: ")+t+L(" - press again within 8 s"," - تا ۸ ثانیه دوباره بزنید"),true);
+   return false;
   }
 
 void Shot()
@@ -2175,7 +2268,7 @@ double BePrice(ulong tk,double lockPts)
    string s=PositionGetString(POSITION_SYMBOL); double pt=PtOf(s);
    bool buy=(PositionGetInteger(POSITION_TYPE)==POSITION_TYPE_BUY);
    double op=PositionGetDouble(POSITION_PRICE_OPEN), add=(lockPts+BeCostPts(tk))*pt;
-   return NormalizeDouble(buy?op+add:op-add,DgOf(s));
+   return NormPx(s,buy?op+add:op-add);
   }
 
 //---------------------------------------------------------------- prop firm guard
@@ -2202,6 +2295,9 @@ double BalanceAt(datetime st)
      {
       ulong tk=HistoryDealGetTicket(i); if(tk==0) continue;
       if((datetime)HistoryDealGetInteger(tk,DEAL_TIME)<st) continue;
+      // v2.6.5: a deposit / withdrawal is not a trading result. On the day of a deposit (every new account) the day base was
+      // the balance before it, about 0, so the daily loss limit did nothing that day
+      long ty=HistoryDealGetInteger(tk,DEAL_TYPE); if(ty==DEAL_TYPE_BALANCE || ty==DEAL_TYPE_CREDIT) continue;
       sum+=HistoryDealGetDouble(tk,DEAL_PROFIT)+HistoryDealGetDouble(tk,DEAL_SWAP)+HistoryDealGetDouble(tk,DEAL_COMMISSION)+HistoryDealGetDouble(tk,DEAL_FEE);
      }
    return bal-sum;
@@ -2242,13 +2338,47 @@ double g_prv[10];   // 0 dayBase 1 dailyLimit 2 dailyFloor 3 maxFloor 4 maxLimit
 // Before, one copy served the whole terminal: after a login to another account the old account's initial balance
 // and block were applied to it, and with "Close all + block" its positions could be closed.
 string PrK(string k) { return k+"_"+(string)AccountInfoInteger(ACCOUNT_LOGIN); }
+// v2.6.5: deposits / withdrawals. The day base moves with them (a withdrawal looked like a loss and closed everything).
+// A withdrawal of capital (more than the profit above the initial balance) also lowers the initial balance and the peak.
+ulong g_prBalT=0;
+void PropOps(double &ib,double bal)
+  {
+   static double lb=-1; static long la=0; static ulong scan=0; long acc=AccountInfoInteger(ACCOUNT_LOGIN); ulong now=GetTickCount64();
+   if(bal!=lb || acc!=la) { if(lb>=0 && acc==la) g_prBalT=now; lb=bal; la=acc; scan=0; }
+   else if(now-g_prBalT>3000 && scan>0) return;
+   if(scan>0 && now-scan<250) return;
+   scan=now;
+   if(!HistorySelect(TimeCurrent()-30*86400,TimeCurrent()+86400)) return;
+   double last=GetG(PrK("prOpK"),-1), mx=MathMax(0,last), sum=0;
+   for(int i=HistoryDealsTotal()-1;i>=0;i--)
+     {
+      ulong d=HistoryDealGetTicket(i); if(d==0 || HistoryDealGetInteger(d,DEAL_TYPE)!=DEAL_TYPE_BALANCE) continue;
+      if((double)d>last) sum+=HistoryDealGetDouble(d,DEAL_PROFIT);
+      if((double)d>mx) mx=(double)d;
+     }
+   if(mx!=last) PutG(PrK("prOpK"),mx);
+   if(last<0 || sum==0) return;                          // first run: what is already there is part of the balance
+   PutG(PrK("prDayBase"),GetG(PrK("prDayBase"),bal-sum)+sum);
+   double cap=(sum<0)?MathMax(0,-sum-MathMax(0,bal-sum-ib)):0;
+   if(cap>0)
+     {
+      ib-=cap; PutG(PrK("prIB"),ib); PutG(PrK("prPeak"),GetG(PrK("prPeak"),ib+cap)-cap);
+      CfgSync(); SetT("e_prIB",DoubleToString(ib,2)); CfgBump();
+     }
+   ShowMsg((sum<0?L("Prop: withdrawal ","پراپ: برداشت "):L("Prop: deposit ","پراپ: واریز "))+DoubleToString(MathAbs(sum),2)+L(" - the day base was adjusted"," - مبنای روز اصلاح شد"));
+  }
+
+// v2.6.5: only the main panel records the prop state, warns and closes; the other panels show it and block their own orders
+// (every panel did everything: double alerts and closes, and panels could disagree about the trading day)
 void ManageProp()
   {
    if(Find("TA_t_prop")<0) return;
    if(!Tg("t_prop")) { g_prState=0; g_prBlocked=false; return; }
+   if(!g_acctUp) { g_prBlocked=(GetG(PrK("prBlk"),0)!=0); return; }   // v2.6.5: no account data yet (equity 0 is not a loss); a saved block stays
+   bool act=g_master;
    double bal=AccountInfoDouble(ACCOUNT_BALANCE), eq=AccountInfoDouble(ACCOUNT_EQUITY);
    // state saved by v2.5.x or older (one copy for the terminal) is given once to the account logged in now
-   if(!GlobalVariableCheck(K("prMig")))
+   if(act && !GlobalVariableCheck(K("prMig")))
      {
       PutG("prMig",1);
       string o[4]={"prDay","prDayBase","prBlk","prPeak"}; bool leg=false;
@@ -2258,22 +2388,24 @@ void ManageProp()
    // first pass, or another account was logged in: the Initial balance box shows the value of THIS account
    static long lastAcc=0; long acc=AccountInfoInteger(ACCOUNT_LOGIN);
    if(acc!=lastAcc) { lastAcc=acc; double v0=GetG(PrK("prIB"),0); SetT("e_prIB",Fmt(v0)); PutG("e_prIB",v0); g_prState=0; }
+   if(!act) { double v1=GetG(PrK("prIB"),0); if(v1>0 && MathAbs(v1-Ed("e_prIB"))>0.005) SetT("e_prIB",Fmt(v1)); }
    // initial balance
    double ib=Ed("e_prIB");
-   if(ib<=0) { ib=bal; SetT("e_prIB",DoubleToString(ib,2)); PutG("e_prIB",ib); }
-   PutG(PrK("prIB"),ib);
+   if(ib<=0) { ib=bal; if(act) { SetT("e_prIB",DoubleToString(ib,2)); PutG("e_prIB",ib); } }
+   if(act) { PutG(PrK("prIB"),ib); PropOps(ib,bal); }
    // trading day and its base
    datetime st=PropDayStart();
-   if((datetime)GetG(PrK("prDay"),0)!=st)
+   if(act && (datetime)GetG(PrK("prDay"),0)!=st)
      {
-      double base=BalanceAt(st);
-      if(g_prDB==1) base=MathMax(base,eq);
-      PutG(PrK("prDay"),(double)st); PutG(PrK("prDayBase"),base);
-      if(GetG(PrK("prBlk"),0)>0 && GetG(PrK("prBlk"),0)!=-1) PutG(PrK("prBlk"),0);     // daily block ends with the day
+      double b0=BalanceAt(st);
+      if(g_prDB==1) b0=MathMax(b0,eq);
+      PutG(PrK("prDay"),(double)st); PutG(PrK("prDayBase"),b0);
+      if(GetG(PrK("prBlk"),0)>0) PutG(PrK("prBlk"),0);     // daily block ends with the day
       g_prState=0;
      }
+   if(act && GetG(PrK("prUnl"),0)>0) { PutG(PrK("prUnl"),0); PutG(PrK("prBlk"),0); g_prState=0; }   // Unlock button: the limits are judged again below
    double base=GetG(PrK("prDayBase"),bal);
-   double peak=MathMax(GetG(PrK("prPeak"),ib),MathMax(eq,bal)); PutG(PrK("prPeak"),peak);
+   double peak=MathMax(GetG(PrK("prPeak"),ib),MathMax(eq,bal)); if(act) PutG(PrK("prPeak"),peak);
    double dv=Ed("e_prDL"), mv=Ed("e_prML");
    double dLim=(g_prDT==0)?base*dv/100.0:dv, mLim=(g_prMT==0)?ib*mv/100.0:mv;
    double dFloor=base-dLim, mFloor=(g_prDD==0)?ib-mLim:MathMin(peak-mLim,ib);
@@ -2284,18 +2416,21 @@ void ManageProp()
    g_prv[7]=ib*(1.0+Ed("e_prPT")/100.0); g_prv[8]=ib; g_prv[9]=noSL?1:0;
    double wP=Ed("e_prW"), xP=Ed("e_prX"); if(wP<=0) wP=70; if(xP<=0) xP=90;
    double blk=GetG(PrK("prBlk"),0);
-   g_prBlocked=(blk==-1 || (blk>0 && (datetime)blk==st));
+   g_prBlocked=(blk==-1 || (blk>0 && blk==GetG(PrK("prDay"),0)));
    int ns=0; string why="";
    if(used>=xP)      { ns=2; why=(dPct>=mPct)?"Daily loss limit":"Max loss limit"; }
    else if(used>=wP) { ns=1; why=(dPct>=mPct)?"Daily loss warning":"Max loss warning"; }
    else if(eqSL<MathMax(dFloor,mFloor)) { ns=1; why="If all SLs hit, the limit is broken"; }
+   if(!act) { g_prState=ns; g_prWhy=why; return; }
+   // the balance has just changed: wait until its deal is in the history (a withdrawal must not be taken for a loss)
+   if(ns==2 && g_prState!=2 && g_prBalT>0 && GetTickCount64()-g_prBalT<2500 && !MQLInfoInteger(MQL_TESTER)) return;
    if(ns!=g_prState)
      {
       if(ns==2)
         {
          if(g_prA==0)
            {
-            CloseEverything();
+            AutoReset(2); AutoSent(2); CloseEverything();
             PutG(PrK("prBlk"),(mPct>dPct)?-1:(double)st);
             g_prBlocked=true;
             Notify("PROP: "+why+" reached ("+DoubleToString(used,0)+"%) - all trades closed, trading blocked");
@@ -2313,8 +2448,22 @@ void ManageProp()
       if(over && !orWarn) Notify(ns2?"PROP: a trade without SL - open risk is unlimited!":"PROP: open risk "+DoubleToString(orm,2)+" is above the "+DoubleToString(Ed("e_prOR"),1)+"% limit!");
       orWarn=over;
      }
-   // blocked: nothing may stay open
-   if(g_prBlocked && g_prA==0 && (PositionsTotal()>0 || OrdersTotal()>0)) CloseEverything();
+   // blocked: nothing may stay open. v2.6.5: a refused close is sent again after 3 s (60 s after 10 attempts), not on every tick
+   if(g_prBlocked && g_prA==0)
+     {
+      if(PositionsTotal()+OrdersTotal()==0) AutoReset(2);
+      else if(AutoDue(2)) { AutoSent(2); CloseEverything(); }
+     }
+  }
+
+// Unlock button of the Prop page: second click within 8 s. If a limit is still used up, the main panel blocks again at once.
+void PropUnlock()
+  {
+   static ulong t=0; ulong now=GetTickCount64();
+   if(!g_prBlocked) return;
+   if(t==0 || now-t>8000 || now-t<400) { t=now; ShowMsg(L("Unlock trading? Press Unlock again within 8 s","قفل معامله باز شود؟ تا ۸ ثانیه دوباره Unlock را بزنید"),true); return; }
+   t=0; PutG(PrK("prUnl"),1); ManageProp(); UpdateLive();
+   ShowMsg(g_prBlocked && g_master?L("Still blocked: the loss limit is still used up","هنوز قفل است: حد ضرر همچنان پر است"):L("Prop: unlock requested","پراپ: درخواست باز شدن قفل ثبت شد"));
   }
 
 // money lost if every SL of open positions and pending orders is hit; noSL = something has no SL
@@ -2343,7 +2492,7 @@ double OpenRiskMoney(bool &noSL)
    for(int k=0;k<ArraySize(g_vp);k++)
      {
       if(g_vp[k].sl<=0) { noSL=true; continue; }
-      string s=CharArrayToString(g_vp[k].sym); int ty=g_vp[k].type; bool buy=(ty==ORDER_TYPE_BUY_STOP||ty==ORDER_TYPE_BUY_LIMIT); double pr=0;
+      string s=SymOf(g_vp[k].sym); int ty=g_vp[k].type; bool buy=(ty==ORDER_TYPE_BUY_STOP||ty==ORDER_TYPE_BUY_LIMIT); double pr=0;
       if(OrderCalcProfit(buy?ORDER_TYPE_BUY:ORDER_TYPE_SELL,s,g_vp[k].lot,g_vp[k].price,g_vp[k].sl,pr) && pr<0) r-=pr;
      }
    return r;
@@ -2352,11 +2501,12 @@ double OpenRiskMoney(bool &noSL)
 double OpenRiskLimit() { double v=Ed("e_prOR"); return (Tg("t_prop") && v>0)?AccountInfoDouble(ACCOUNT_BALANCE)*v/100.0:0; }
 
 // prop rule check before a new order / a wider SL: extra = additional risk money
-bool PropRiskOK(double extra,bool hasSL)
+bool PropRiskOK(double extra,bool hasSL,bool fresh=true)
   {
    double lim=OpenRiskLimit(); if(lim<=0) return true;
    if(!hasSL) { ShowMsg("Prop open-risk rule: an SL is required",true); return false; }
    bool ns; double cur=OpenRiskMoney(ns);
+   if(ns && fresh) { ShowMsg(L("Prop open-risk rule: a trade or order without SL is open - give it an SL first","قانون ریسک باز پراپ: یک معامله یا سفارش بدون SL باز است - اول برایش SL بگذارید"),true); return false; }   // v2.6.5: was counted as 0
    if(cur+extra>lim+0.005)
      {
       ShowMsg(StringFormat("Prop open-risk limit: %.2f + %.2f > %.2f %s (%.1f%%) - blocked",cur,extra,lim,Cur(),Ed("e_prOR")),true);
@@ -2368,6 +2518,7 @@ bool PropRiskOK(double extra,bool hasSL)
 void UpdatePropPage()
   {
    string c=" "+Cur(); Pal p=g_pal[g_th];
+   int iu=Find("TA_b_prU"); if(iu>=0 && g_hid[iu]==g_prBlocked) { g_hid[iu]=!g_prBlocked; ShowPage(); }
    if(!Tg("t_prop")) { for(int i=0;i<7;i++) if(i!=5) SetT("pr"+IntegerToString(i),""); SetT("pr5",Tx("Prop rules OFF")); SetC("pr5",p.muted); return; }
    double eq=AccountInfoDouble(ACCOUNT_EQUITY);
    SetT("pr0",Tx("Day base "+DoubleToString(g_prv[0],2)+"   Daily floor "+DoubleToString(g_prv[2],2)));
@@ -2471,11 +2622,19 @@ void RefreshUnits()
   }
 
 //---------------------------------------------------------------- stop-loss change of a position (real or virtual)
-void SetPosSL(ulong tk,double sl)
+bool SetPosSL(ulong tk,double sl)
   {
    int vi=FindVS(tk);
-   if(vi>=0) { g_vs[vi].sl=sl; return; }
-   if(PositionSelectByTicket(tk)) g_trade.PositionModify(tk,sl,PositionGetDouble(POSITION_TP));
+   if(vi>=0) { g_vs[vi].sl=sl; return true; }
+   return PositionSelectByTicket(tk) && g_trade.PositionModify(tk,sl,PositionGetDouble(POSITION_TP));
+  }
+
+// v2.6.5: SL change of an automatic manager; a refusal is reported once and tried again after 3 s
+bool SlTry(ulong tk,double sl,string rq)
+  {
+   if(SetPosSL(tk,sl)) { RqClear(rq); return true; }
+   if(RqFail(rq)==1) ShowMsg("Modify failed: #"+(string)tk+" "+g_trade.ResultRetcodeDescription(),true);
+   return false;
   }
 
 //---------------------------------------------------------------- Emergency Auto Pilot
@@ -2483,8 +2642,10 @@ void APStart()
   {
    if(Tg("t_apDP")) DelPend(6);
    if(Tg("t_apPN")) SendNotification(TA_NAME+" "+_Symbol+": Auto Pilot ON");
+   APArm();
    Notify("AUTO PILOT ON  (BE "+Fmt(Ed("e_apBE"))+"R, trail "+Fmt(Ed("e_apTS"))+"R)");
    ManageAP();
+   APTimeNote();
   }
 
 // auto pilot event: panel message + sound (+ push to mobile when enabled)
@@ -2504,30 +2665,102 @@ int ParseHM(string t)
    return h*60+m;
   }
 
-// time action: once per day at the given server time
-void APTimeAction()
+// v2.6.5: automatic closing shared by the time action and the profit / loss caps: a refused close is sent again
+// (every 3 s, after 10 attempts every 60 s) and the action counts as done only when no trade is left.
+// mgr = true: trades managed by this panel, false: the filters of the Close page. who: 0 caps, 1 auto pilot time, 2 prop block
+ulong g_auT[3]={0,0,0}; int g_auN[3]={0,0,0};
+bool AutoDue(int who)   { return g_auN[who]==0 || GetTickCount64()-g_auT[who]>=(ulong)(g_auN[who]<10?3000:60000); }
+void AutoSent(int who)  { g_auT[who]=GetTickCount64(); g_auN[who]++; }
+void AutoReset(int who) { g_auN[who]=0; }
+bool AutoPass(bool mgr) { string s=PositionGetString(POSITION_SYMBOL); long m=PositionGetInteger(POSITION_MAGIC); return mgr?MPass(s,m):Pass(s,m); }
+int AutoLeft(bool mgr)
   {
-   int tm=ParseHM(GetT("e_apTM")); if(tm<0) return;
-   datetime now=TimeCurrent(); MqlDateTime d; TimeToStruct(now,d);
-   if(Tg("t_apFR") && d.day_of_week!=5) return;
-   if(d.hour*60+d.min<tm) return;
-   datetime day=now-(d.hour*3600+d.min*60+d.sec);
-   if((datetime)GetG("apTMd",0)==day) return;
-   PutG("apTMd",(double)day);
-   if(g_apTA==0) { CloseSel(4); APNote("time "+GetT("e_apTM")+" - all positions closed"); return; }
-   int nb=0, nc=0;
+   int n=0;
+   for(int i=PositionsTotal()-1;i>=0;i--) if(PositionGetTicket(i)>0 && AutoPass(mgr)) n++;
+   return n;
+  }
+void AutoClose(int who,bool mgr)
+  {
+   bool asy=(AutoLeft(mgr)>=3); int fail=0, hold=0; string why="";
+   AutoSent(who);
+   g_trade.SetDeviationInPoints((int)Ed("e_slip"));
+   if(asy) { g_trade.SetAsyncMode(true); g_asyncT=GetTickCount(); }
    for(int i=PositionsTotal()-1;i>=0;i--)
      {
-      ulong tk=PositionGetTicket(i); if(tk==0) continue;
+      ulong tk=PositionGetTicket(i); if(tk==0 || !AutoPass(mgr)) continue;
       string s=PositionGetString(POSITION_SYMBOL);
-      if(!MPass(s,PositionGetInteger(POSITION_MAGIC))) continue;
+      if(HoldLeft(tk)>0 && PosPL()>0) { hold++; continue; }     // prop minimum hold: closed on a later pass
+      g_trade.SetTypeFillingBySymbol(s);
+      if(!g_trade.PositionClose(tk)) { fail++; why=g_trade.ResultRetcodeDescription(); }
+     }
+   if(asy) g_trade.SetAsyncMode(false);
+   if((fail>0 || hold>0) && (g_auN[who]==1 || g_auN[who]%10==0))
+      ShowMsg(fail>0?L("Automatic close: "+(string)fail+" failed ("+why+") - trying again","بستن خودکار: "+(string)fail+" ناموفق ("+why+") - دوباره تلاش می‌شود")
+                    :L("Automatic close: "+(string)hold+" waiting for the prop min hold","بستن خودکار: "+(string)hold+" معامله منتظر حداقل زمان پراپ"),true);
+  }
+
+// v2.6.5 time action. It runs only if its time comes AFTER the auto pilot was turned on or its settings were changed
+// (GV apTMa); before, typing 10:00 at 15:00 closed everything at once. Each symbol's managing panel does its own trades
+// and keeps its own "done" mark (apTMd_<symbol>), written only when nothing is left to do.
+void APArm() { datetime n=TimeCurrent(); if(n>0) PutG("apTMa",(double)n); }
+datetime APDue()
+  {
+   int tm=ParseHM(GetT("e_apTM")); if(tm<0) return 0;
+   datetime now=TimeCurrent(); MqlDateTime d; TimeToStruct(now,d);
+   if(Tg("t_apFR") && d.day_of_week!=5) return 0;
+   return now-(d.hour*3600+d.min*60+d.sec)+tm*60;
+  }
+void APTimeNote()
+  {
+   datetime due=APDue(); if(due<=0 || TimeCurrent()<due) return;
+   ShowMsg(L("Auto Pilot: "+GetT("e_apTM")+" has already passed today - the time action starts on the next day","اتوپایلت: ساعت "+GetT("e_apTM")+" امروز گذشته است - اقدام زمانی از روز بعد اجرا می‌شود"));
+  }
+void APTimeAction()
+  {
+   if(!g_symMaster || !g_acctUp) return;
+   datetime due=APDue(); if(due<=0 || TimeCurrent()<due) return;
+   if(!HasG("apTMa")) { APArm(); return; }
+   if(due<=(datetime)GetG("apTMa",0)) return;
+   string dk="apTMd_"+_Symbol;
+   if((datetime)GetG(dk,0)>=due) return;
+   static datetime cur=0; static int nb=0, nc=0;
+   if(cur!=due) { cur=due; nb=0; nc=0; AutoReset(1); }
+   if(g_apTA==0)
+     {
+      if(AutoLeft(true)>0)
+        {
+         if(!AutoDue(1)) return;
+         AutoClose(1,true);
+         if(AutoLeft(true)>0) return;
+        }
+      PutG(dk,(double)due);
+      if(g_auN[1]>0) APNote("time "+GetT("e_apTM")+" - all positions closed");
+      return;
+     }
+   if(!AutoDue(1)) return;
+   AutoSent(1);
+   int bad=0;
+   for(int i=PositionsTotal()-1;i>=0;i--)
+     {
+      ulong tk=PositionGetTicket(i); if(tk==0 || !AutoPass(true)) continue;
+      string s=PositionGetString(POSITION_SYMBOL);
       bool buy=(PositionGetInteger(POSITION_TYPE)==POSITION_TYPE_BUY);
+      double sl=PositionGetDouble(POSITION_SL), pt=PtOf(s); int vi=FindVS(tk); if(vi>=0) sl=g_vs[vi].sl;
       double bid=SymbolInfoDouble(s,SYMBOL_BID), ask=SymbolInfoDouble(s,SYMBOL_ASK), md=MinStopDist(s);
       double be=BePrice(tk,0);
-      if((buy && be<bid-md) || (!buy && be>ask+md)) { SetPosSL(tk,be); nb++; }
-      else if(PositionSelectByTicket(tk)) { CloseTicket(tk); nc++; }
+      if(sl>0 && (buy?sl>=be-pt/2:sl<=be+pt/2)) continue;         // already at breakeven or better
+      if((buy && be<bid-md) || (!buy && be>ask+md)) { if(SetPosSL(tk,be)) nb++; else bad++; continue; }
+      if(!PositionSelectByTicket(tk)) continue;
+      if(HoldLeft(tk)>0 && PosPL()>0) { bad++; continue; }
+      if(CloseTicket(tk)) nc++; else bad++;
      }
-   APNote("time "+GetT("e_apTM")+" - breakeven "+IntegerToString(nb)+", closed "+IntegerToString(nc));
+   if(bad>0)
+     {
+      if(g_auN[1]==1 || g_auN[1]%10==0) ShowMsg(L("Auto Pilot time action: "+(string)bad+" trade(s) not done yet - trying again","اقدام زمانی اتوپایلت: "+(string)bad+" معامله هنوز انجام نشده - دوباره تلاش می‌شود"),true);
+      return;
+     }
+   PutG(dk,(double)due);
+   if(nb+nc>0) APNote("time "+GetT("e_apTM")+" - breakeven "+IntegerToString(nb)+", closed "+IntegerToString(nc));
   }
 
 void ManageAP()
@@ -2549,7 +2782,7 @@ void ManageAP()
       string s=PositionGetString(POSITION_SYMBOL);
       if(!MPass(s,PositionGetInteger(POSITION_MAGIC))) continue;
       bool buy=(PositionGetInteger(POSITION_TYPE)==POSITION_TYPE_BUY);
-      double pt=PtOf(s); int dg=DgOf(s);
+      double pt=PtOf(s);
       double op=PositionGetDouble(POSITION_PRICE_OPEN), sl=PositionGetDouble(POSITION_SL);
       int vi=FindVS(tk); if(vi>=0) sl=g_vs[vi].sl;
       double bid=SymbolInfoDouble(s,SYMBOL_BID), ask=SymbolInfoDouble(s,SYMBOL_ASK), md=MinStopDist(s);
@@ -2557,10 +2790,10 @@ void ManageAP()
         {
          if(Tg("t_apSL") && g_sl>0)
            {
-            double ns=NormalizeDouble(buy?op-g_sl*pt:op+g_sl*pt,dg);
-            if(buy && ns>bid-md) ns=NormalizeDouble(bid-md-g_sl*pt,dg);
-            if(!buy && ns<ask+md) ns=NormalizeDouble(ask+md+g_sl*pt,dg);
-            SetPosSL(tk,ns);
+            double ns=NormPx(s,buy?op-g_sl*pt:op+g_sl*pt);
+            if(buy && ns>bid-md) ns=NormPx(s,bid-md-g_sl*pt);
+            if(!buy && ns<ask+md) ns=NormPx(s,ask+md+g_sl*pt);
+            string rn="TA_sl"+(string)tk; if(RqDue(rn)) SlTry(tk,ns,rn);
            }
          continue;
         }
@@ -2569,29 +2802,40 @@ void ManageAP()
       double prof=(buy?bid-op:op-ask)/pt;
       // partial close at 1R (once)
       if(apPC>0 && prof>=R && !GlobalVariableCheck("TA_AP_"+(string)tk))
-        { GlobalVariableSet("TA_AP_"+(string)tk,1); ClosePartTicket(tk,apPC); APNote("#"+(string)tk+" "+Fmt(apPC)+"% closed at 1R"); continue; }
+        {
+         string rp="TA_ap"+(string)tk; double cur=PositionGetDouble(POSITION_VOLUME), pv=(apPC>=100)?cur:PartVol(s,cur,cur*apPC/100.0);
+         if(pv<=0) { GlobalVariableSet("TA_AP_"+(string)tk,1); APNote("#"+(string)tk+" "+Fmt(apPC)+"%: "+g_tooS()); }
+         else if(HoldLeft(tk)<=0 && RqDue(rp))            // v2.6.5: done only when it is really closed (a refused or held close was reported as done)
+           {
+            g_trade.SetTypeFillingBySymbol(s); g_trade.SetDeviationInPoints((int)Ed("e_slip"));
+            if(TradeDone(pv>=cur-1e-9?g_trade.PositionClose(tk):g_trade.PositionClosePartial(tk,pv))) { RqClear(rp); GlobalVariableSet("TA_AP_"+(string)tk,1); APNote("#"+(string)tk+" "+Fmt(apPC)+"% closed at 1R"); continue; }
+            if(RqFail(rp)==1) ShowMsg("Close failed #"+(string)tk+": "+g_trade.ResultRetcodeDescription(),true);
+           }
+         if(!PositionSelectByTicket(tk)) continue;
+        }
+      string rq="TA_sl"+(string)tk; if(!RqDue(rq)) continue;     // the last SL change was refused: wait 3 s
       // breakeven
       if(prof>=BeTrigPts(tk) && apBE>0)
         {
          double be=BePrice(tk,0);
-         if(buy  && be>sl+pt/2 && be<bid-md) { SetPosSL(tk,be); sl=be; APNote("#"+(string)tk+" stop moved to breakeven"); }
-         if(!buy && be<sl-pt/2 && be>ask+md) { SetPosSL(tk,be); sl=be; APNote("#"+(string)tk+" stop moved to breakeven"); }
+         if(buy  && be>sl+pt/2 && be<bid-md) { if(!SlTry(tk,be,rq)) continue; sl=be; APNote("#"+(string)tk+" stop moved to breakeven"); }
+         if(!buy && be<sl-pt/2 && be>ask+md) { if(!SlTry(tk,be,rq)) continue; sl=be; APNote("#"+(string)tk+" stop moved to breakeven"); }
         }
       // profit lock: at apLA R the stop goes to at least apLT R
       if(apLA>0 && apLT>0 && apLT<apLA && prof>=apLA*R)
         {
-         double lp=NormalizeDouble(buy?op+apLT*R*pt:op-apLT*R*pt,dg);
-         if(buy  && lp>sl+pt/2 && lp<bid-md) { SetPosSL(tk,lp); sl=lp; APNote("#"+(string)tk+" "+Fmt(apLT)+"R profit locked"); }
-         if(!buy && lp<sl-pt/2 && lp>ask+md) { SetPosSL(tk,lp); sl=lp; APNote("#"+(string)tk+" "+Fmt(apLT)+"R profit locked"); }
+         double lp=NormPx(s,buy?op+apLT*R*pt:op-apLT*R*pt);
+         if(buy  && lp>sl+pt/2 && lp<bid-md) { if(!SlTry(tk,lp,rq)) continue; sl=lp; APNote("#"+(string)tk+" "+Fmt(apLT)+"R profit locked"); }
+         if(!buy && lp<sl-pt/2 && lp>ask+md) { if(!SlTry(tk,lp,rq)) continue; sl=lp; APNote("#"+(string)tk+" "+Fmt(apLT)+"R profit locked"); }
         }
       // trailing
       double ts=TrailStartPts(tk);
       if(ts>0 && prof>=ts && apTD>0)
         {
-         double cand=NormalizeDouble(buy?bid-apTD*R*pt:ask+apTD*R*pt,dg), step=MathMax(1,0.1*R)*pt;
+         double cand=NormPx(s,buy?bid-apTD*R*pt:ask+apTD*R*pt), step=MathMax(1,0.1*R)*pt;
          bool mv=false;
-         if(buy  && cand>=sl+step && cand<bid-md) { SetPosSL(tk,cand); mv=true; }
-         if(!buy && cand<=sl-step && cand>ask+md) { SetPosSL(tk,cand); mv=true; }
+         if(buy  && cand>=sl+step && cand<bid-md) mv=SlTry(tk,cand,rq);
+         if(!buy && cand<=sl-step && cand>ask+md) mv=SlTry(tk,cand,rq);
          if(mv && !GlobalVariableCheck("TA_AT_"+(string)tk)) { GlobalVariableSet("TA_AT_"+(string)tk,1); APNote("#"+(string)tk+" trailing started"); }
         }
      }
@@ -2635,7 +2879,7 @@ void DWEnd(datetime t1,double p1)
    g_dw=false; g_dwOn=false; g_dwlOn=false;
    ObjectDelete(0,"TA_DWL");
    string s=_Symbol; double pt=PtOf(s); int dg=DgOf(s);
-   double e=NormalizeDouble(g_dwP0,dg), sl=NormalizeDouble(p1,dg);
+   double e=NormPx(s,g_dwP0), sl=NormPx(s,p1);
    if(pt<=0 || MathAbs(e-sl)/pt<10) { ObjectDelete(0,"TA_DW"); ShowMsg("Draw trade: line too short - cancelled"); ChartRedraw(); return; }
    bool buy=(sl<e);
    double ask=SymbolInfoDouble(s,SYMBOL_ASK), bid=SymbolInfoDouble(s,SYMBOL_BID), mk=buy?ask:bid;
@@ -2649,7 +2893,9 @@ void DWEnd(datetime t1,double p1)
    double tpPts=slPts*Ed("e_rtp")/rsl, lot=CalcLot(s,buy,slPts);
    g_epx=(ot==0)?0:e;
    int nvp=ArraySize(g_vp);
+   g_noAsk=true;                                         // owner's decision: the pencil never asks
    bool ok=OpenOrder(buy,ot,slPts,tpPts,lot,NoteOr(GetT("e_cmt")),true);
+   g_noAsk=false;
    string key="";
    if(ok && ot!=0) key=(ArraySize(g_vp)>nvp)?"V"+IntegerToString(g_vp[ArraySize(g_vp)-1].id):"O"+(string)g_trade.ResultOrder();
    if(key!="") ObjectSetString(0,"TA_DW",OBJPROP_NAME,"TA_DL_"+key);   // keep the line until the pending order is filled / deleted
@@ -2775,19 +3021,29 @@ int TradesToday()
    return n;
   }
 
-bool GuardOK(string s,int ot,double lot)
+// waiting pending orders (an OCO pair counts as one trade)
+int PendCount()
+  {
+   int n2=0;
+   for(int i=OrdersTotal()-1;i>=0;i--) { if(OrderGetTicket(i)==0 || !KindHit(OrderGetInteger(ORDER_TYPE),6)) continue; n2+=(StringFind(OrderGetString(ORDER_COMMENT),"OCO#")==0)?1:2; }
+   for(int k=0;k<ArraySize(g_vp);k++) n2+=(StringFind(CharArrayToString(g_vp[k].cmt),"OCO#")==0)?1:2;
+   return n2/2;
+  }
+
+// trig = true: a virtual pending order is being triggered (it is already counted; no message here)
+bool GuardOK(string s,int ot,double lot,bool trig=false)
   {
    if(Find("TA_e_gSpr")<0) return true;
    double ms=Ed("e_gSpr"), ml=Ed("e_gLot"); int mt=(int)Ed("e_gTrd");
    long spr=SymbolInfoInteger(s,SYMBOL_SPREAD);
    if(ms>0 && ot==0 && spr>ms)
-     { ShowMsg(StringFormat(L("Guard: spread %d is above the maximum %.0f - not sent","محافظ: اسپرد %d از حداکثر %.0f بیشتر است - ثبت نشد"),(int)spr,ms),true); return false; }
+     { if(trig) return false; ShowMsg(StringFormat(L("Guard: spread %d is above the maximum %.0f - not sent","محافظ: اسپرد %d از حداکثر %.0f بیشتر است - ثبت نشد"),(int)spr,ms),true); return false; }
    if(ml>0 && lot>ml+1e-9)
-     { ShowMsg(StringFormat(L("Guard: lot %.2f is above the maximum %.2f - not sent","محافظ: لات %.2f از حداکثر %.2f بیشتر است - ثبت نشد"),lot,ml),true); return false; }
+     { if(trig) return false; ShowMsg(StringFormat(L("Guard: lot %.2f is above the maximum %.2f - not sent","محافظ: لات %.2f از حداکثر %.2f بیشتر است - ثبت نشد"),lot,ml),true); return false; }
    if(mt>0)
      {
-      int n=TradesToday();
-      if(n>=mt) { ShowMsg(StringFormat(L("Guard: %d trades today, maximum %d - not sent","محافظ: امروز %d معامله باز شده، حداکثر %d - ثبت نشد"),n,mt),true); return false; }
+      int n=TradesToday()+(trig?0:PendCount());
+      if(n>=mt) { if(trig) return false; ShowMsg(StringFormat(L("Guard: %d trades today (waiting orders included), maximum %d - not sent","محافظ: امروز %d معامله (با سفارش‌های منتظر)، حداکثر %d - ثبت نشد"),n,mt),true); return false; }
      }
    return true;
   }
@@ -2805,7 +3061,7 @@ bool OpenOrder(bool buy,int ot,double slPts,double tpPts,double lot,string cmt,b
       if(g_epx>0) price=g_epx;
       else if(ot==1) price=buy?ask+off:bid-off;
       else           price=buy?ask-off:bid+off;
-      price=NormalizeDouble(price,dg);
+      price=NormPx(s,price);
       if(buy)  type=(price>ask)?ORDER_TYPE_BUY_STOP:ORDER_TYPE_BUY_LIMIT;
       else     type=(price<bid)?ORDER_TYPE_SELL_STOP:ORDER_TYPE_SELL_LIMIT;
       if((buy && price==ask)||(!buy && price==bid)) { ShowMsg("Pending price equals market price",true); return false; }
@@ -2816,8 +3072,8 @@ bool OpenOrder(bool buy,int ot,double slPts,double tpPts,double lot,string cmt,b
      }
    double minD=MathMax((double)SymbolInfoInteger(s,SYMBOL_TRADE_STOPS_LEVEL),(double)SymbolInfoInteger(s,SYMBOL_TRADE_FREEZE_LEVEL))*pt;
    if((slPts>0 && slPts*pt<minD) || (tpPts>0 && tpPts*pt<minD)) { ShowMsg("SL/TP too close. Min distance: "+DoubleToString(minD/pt,0)+" pts",true); return false; }
-   double sl=slPts>0?NormalizeDouble(buy?price-slPts*pt:price+slPts*pt,dg):0;
-   double tp=tpPts>0?NormalizeDouble(buy?price+tpPts*pt:price-tpPts*pt,dg):0;
+   double sl=slPts>0?NormPx(s,buy?price-slPts*pt:price+slPts*pt):0;
+   double tp=tpPts>0?NormPx(s,buy?price+tpPts*pt:price-tpPts*pt):0;
    if(lot<=0)
      {
       if(Tg("t_lot")) { if(slPts<=0) { ShowMsg("Lot calc needs an SL",true); return false; } if(LotBelowMin(s,buy,slPts)) return false; lot=CalcLot(s,buy,slPts); }
@@ -2832,10 +3088,8 @@ bool OpenOrder(bool buy,int ot,double slPts,double tpPts,double lot,string cmt,b
    if(!PropRiskOK(risk,slPts>0)) return false;
    if(conf)
      {
-      string t=StringFormat("%s %s  %.2f lots\nPrice: %s\nSL: %s   TP: %s\nRisk: %.2f %s   Margin: %.2f",
-                            EnumToString(type),s,lot,DoubleToString(price,dg),
-                            sl>0?DoubleToString(sl,dg):"-",tp>0?DoubleToString(tp,dg):"-",risk,Cur(),marg);
-      if(!ConfirmOrder(t)) return false;
+      string t=TypeName(type)+" "+DoubleToString(lot,2)+" "+s+" @ "+DoubleToString(price,dg)+"  SL "+(sl>0?DoubleToString(sl,dg):"-")+"  "+L("risk ","ریسک ")+DoubleToString(risk,2)+" "+Cur();
+      if(!ConfirmOrder(TypeName(type)+s,t)) return false;
      }
    // virtual pending order: kept inside the EA
    if(ot!=0 && Tg("t_virt"))
@@ -2866,8 +3120,8 @@ bool OpenOrder(bool buy,int ot,double slPts,double tpPts,double lot,string cmt,b
    uint rc=g_trade.ResultRetcode();
    if(!ok || (rc!=TRADE_RETCODE_DONE && rc!=TRADE_RETCODE_PLACED && rc!=TRADE_RETCODE_DONE_PARTIAL))
      { ShowMsg("Order failed: "+g_trade.ResultRetcodeDescription(),true); return false; }
-   ulong key=(ot==0)?ResultPosId():g_trade.ResultOrder();
-   if(vsl) AddVS(key,sl,tp);
+   ulong key=(ot==0)?ResultPosId(s):g_trade.ResultOrder();
+   if(vsl) { AddVS(key,sl,tp); SyncData(); }              // v2.6.5: the managing panel gets the hidden SL without waiting for the timer
    PpoSave(key);
    // v2.6.3: the new trade's box takes the trades place (right of the Lines tool), not the Lines box place:
    // Lines stays on after the order, so the two boxes would cover each other
@@ -2885,18 +3139,25 @@ void PlaceOCO()
    string tag="OCO#"+IntegerToString((int)(TimeCurrent()%1000000));
    int sv=g_ot; g_ot=1; g_epx=0;   // pair uses distances
    bool virt=Tg("t_virt");
-   if(OpenOrder(true,1,sl,tp,-1,tag,true))
+   if(!ConfirmOrder("oco"+_Symbol,"OCO  +/- "+DoubleToString(off,0)+L(" pts"," پوینت"))) { g_ot=sv; return; }
+   int nv=ArraySize(g_vp);
+   if(!OpenOrder(true,1,sl,tp,-1,tag,false)) { g_ot=sv; return; }
+   ulong a=virt?0:g_trade.ResultOrder(); int va=(virt && ArraySize(g_vp)>nv)?g_vp[ArraySize(g_vp)-1].id:0;
+   g_ot=1; g_epx=0;
+   if(OpenOrder(false,1,sl,tp,-1,tag,false))
      {
-      ulong a=virt?0:g_trade.ResultOrder();
-      g_ot=1; g_epx=0;
-      if(OpenOrder(false,1,sl,tp,-1,tag,false) && !virt)
-        {
-         ulong b=g_trade.ResultOrder();
-         // link the two tickets: whichever fills first deletes the other (does not depend on the broker keeping the comment)
-         if(a>0 && b>0) { GlobalVariableSet("TA_OC_"+(string)a,(double)b); GlobalVariableSet("TA_OC_"+(string)b,(double)a); }
-        }
+      ulong b=virt?0:g_trade.ResultOrder();
+      // link the two tickets: whichever fills first deletes the other (does not depend on the broker keeping the comment)
+      if(a>0 && b>0) { GlobalVariableSet("TA_OC_"+(string)a,(double)b); GlobalVariableSet("TA_OC_"+(string)b,(double)a); }
      }
-   else g_ot=sv;
+   else
+     {
+      // v2.6.5: the second order was refused: the first one must not stay alone
+      string why=Tx(g_msg); bool gone=virt;
+      if(virt) { int i=FindVP(va); if(i>=0) DelVPat(i); } else if(a>0) gone=g_trade.OrderDelete(a);
+      ShowMsg(gone?L("OCO cancelled, second order refused: ","سفارش OCO لغو شد، سفارش دوم رد شد: ")+why
+                  :L("OCO: second order refused, DELETE order #"+(string)a+" yourself: ","سفارش دوم OCO رد شد، سفارش #"+(string)a+" را خودتان حذف کنید: ")+why,true);
+     }
    AfterOrder();
   }
 
@@ -2990,7 +3251,7 @@ void DelPend(int kind)
      }
    for(int k=ArraySize(g_vp)-1;k>=0;k--)
      {
-      string s=CharArrayToString(g_vp[k].sym);
+      string s=SymOf(g_vp[k].sym);
       if(Tg("t_symall")||s==_Symbol) if(KindHit(g_vp[k].type,kind)) DelVPat(k);
      }
   }
@@ -3865,7 +4126,7 @@ void DrawPositions()
      }
    for(int k=0;k<ArraySize(g_vp);k++)
      {
-      if(CharArrayToString(g_vp[k].sym)!=s) continue;
+      if(SymOf(g_vp[k].sym)!=s) continue;
       int ty=g_vp[k].type; bool buy=(ty==ORDER_TYPE_BUY_STOP||ty==ORDER_TYPE_BUY_LIMIT);
       DrawItem("V"+IntegerToString(g_vp[k].id),"Virtual "+TypeName(ty),(ulong)g_vp[k].id,2,buy,g_vp[k].price,g_vp[k].sl,g_vp[k].tp,
                g_vp[k].lot,0);
@@ -3961,31 +4222,32 @@ void ToggleLock(string rest)
 void ModifyLevel(ulong tk,bool isOrd,bool isSL,double price)
   {
    int vi=FindVS(tk);
-   if(vi>=0) { if(isSL) g_vs[vi].sl=price; else g_vs[vi].tp=price; ShowMsg("Virtual level moved"); return; }
    if(!isOrd)
      {
       if(!PositionSelectByTicket(tk)) return;
       double sl=PositionGetDouble(POSITION_SL), tp=PositionGetDouble(POSITION_TP);
-      if(isSL && OpenRiskLimit()>0)
-        {
-         bool buy=(PositionGetInteger(POSITION_TYPE)==POSITION_TYPE_BUY); string sy=PositionGetString(POSITION_SYMBOL);
-         double vol=PositionGetDouble(POSITION_VOLUME), op=PositionGetDouble(POSITION_PRICE_OPEN), a=0, b=0;
-         if(sl>0 && !OrderCalcProfit(buy?ORDER_TYPE_BUY:ORDER_TYPE_SELL,sy,vol,op,sl,a)) a=0;
-         if(!OrderCalcProfit(buy?ORDER_TYPE_BUY:ORDER_TYPE_SELL,sy,vol,op,price,b)) b=0;
-         double extra=MathMax(0,-b)-MathMax(0,-a);
-         if(sl<=0) extra=MathMax(0,-b);
-         if(extra>0 && !PropRiskOK(sl>0?extra:MathMax(0,-b),true)) return;
-         PositionSelectByTicket(tk);
-        }
+      if(vi>=0) { sl=g_vs[vi].sl; tp=g_vs[vi].tp; }      // v2.6.5: a hidden level goes through the same checks (it was accepted anywhere)
+      string sy=PositionGetString(POSITION_SYMBOL); bool bu=(PositionGetInteger(POSITION_TYPE)==POSITION_TYPE_BUY);
       if(price>0)
         {
-         bool bu=(PositionGetInteger(POSITION_TYPE)==POSITION_TYPE_BUY);
-         double bd=SymbolInfoDouble(PositionGetString(POSITION_SYMBOL),SYMBOL_BID), ak=SymbolInfoDouble(PositionGetString(POSITION_SYMBOL),SYMBOL_ASK);
+         double bd=SymbolInfoDouble(sy,SYMBOL_BID), ak=SymbolInfoDouble(sy,SYMBOL_ASK);
          if(isSL?(bu?price>=bd:price<=ak):(bu?price<=bd:price>=ak)) { ShowMsg((isSL?"SL":"TP")+" on the wrong side of the price - not changed",true); return; }
         }
+      if(isSL && OpenRiskLimit()>0 && sl>0)              // giving a trade its first SL always lowers the risk
+        {
+         double vol=PositionGetDouble(POSITION_VOLUME), op=PositionGetDouble(POSITION_PRICE_OPEN), a=0, b=0;
+         if(price<=0) { ShowMsg("Prop open-risk rule: an SL is required",true); return; }
+         if(!OrderCalcProfit(bu?ORDER_TYPE_BUY:ORDER_TYPE_SELL,sy,vol,op,sl,a)) a=0;
+         if(!OrderCalcProfit(bu?ORDER_TYPE_BUY:ORDER_TYPE_SELL,sy,vol,op,price,b)) b=0;
+         double extra=MathMax(0,-b)-MathMax(0,-a);
+         if(extra>0 && !PropRiskOK(extra,true,false)) return;
+         if(!PositionSelectByTicket(tk)) return;
+        }
+      if(vi>=0) { if(isSL) g_vs[vi].sl=price; else g_vs[vi].tp=price; ShowMsg("Virtual level moved"); return; }
       if(isSL) sl=price; else tp=price;
       if(!g_trade.PositionModify(tk,sl,tp)) ShowMsg("Modify failed: "+g_trade.ResultRetcodeDescription(),true);
      }
+   else if(vi>=0) { if(isSL) g_vs[vi].sl=price; else g_vs[vi].tp=price; ShowMsg("Virtual level moved"); }
    else
      {
       if(!OrderSelect(tk)) return;
@@ -4006,6 +4268,7 @@ void MovePending(ulong tk,double price)
    int vv=FindVS(tk); if(vv>=0) { if(g_vs[vv].sl>0 && !ls) g_vs[vv].sl=NormalizeDouble(g_vs[vv].sl+d,dg); if(g_vs[vv].tp>0 && !lt) g_vs[vv].tp=NormalizeDouble(g_vs[vv].tp+d,dg); }
    if(!OrdMod(tk,price,(sl>0 && !ls)?NormalizeDouble(sl+d,dg):sl,(tp>0 && !lt)?NormalizeDouble(tp+d,dg):tp))
       ShowMsg("Modify failed: "+g_trade.ResultRetcodeDescription(),true);
+   else GlobalVariableDel("TA_LD_"+(string)tk);           // v2.6.5: limit trailing measures the new distance (it undid a manual move)
   }
 
 int FindVP(int id) { for(int i=0;i<ArraySize(g_vp);i++) if(g_vp[i].id==id) return i; return -1; }
@@ -4013,7 +4276,7 @@ int FindVP(int id) { for(int i=0;i<ArraySize(g_vp);i++) if(g_vp[i].id==id) retur
 void VpMove(int id,double price)
   {
    int i=FindVP(id); if(i<0) return;
-   string s=CharArrayToString(g_vp[i].sym); int dg=DgOf(s);
+   string s=SymOf(g_vp[i].sym); int dg=DgOf(s);
    double d=price-g_vp[i].price, ask=SymbolInfoDouble(s,SYMBOL_ASK), bid=SymbolInfoDouble(s,SYMBOL_BID);
    int ty=g_vp[i].type; bool buy=(ty==ORDER_TYPE_BUY_STOP||ty==ORDER_TYPE_BUY_LIMIT);
    g_vp[i].price=NormalizeDouble(price,dg);
@@ -4072,7 +4335,7 @@ void PlanDragTo(int kind,double p,int yc)
 
 void ApplyItemDrag(double p)
   {
-   p=NormalizeDouble(p,DgOf(_Symbol));
+   p=NormPx(_Symbol,p);
    int k=g_vkind;
    if(k==5 || k==6) { if(g_vsrc==2) VpLevel((int)g_vtk,k==5,p); else ModifyLevel(g_vtk,g_vsrc==1,(k==5),p); }
    else if(k==7) MovePending(g_vtk,p);
@@ -4175,23 +4438,33 @@ void AfterOrder()
   }
 
 
+string g_tooS() { return L("volume too small","حجم کم"); }
 void ClosePct(double pct)
   {
    if(pct<=0 || pct>100) { ShowMsg("Percent must be between 0 and 100",true); return; }
+   int done=0, fail=0, hold=0, small=0; string why="";
    for(int i=PositionsTotal()-1;i>=0;i--)
      {
       ulong tk=PositionGetTicket(i); if(tk==0) continue;
       string s=PositionGetString(POSITION_SYMBOL);
       if(!Pass(s,PositionGetInteger(POSITION_MAGIC))) continue;
-      if(!HoldOK(tk)) continue;
-      double cur=PositionGetDouble(POSITION_VOLUME), vol=NormLot(s,cur*pct/100.0);
+      if(HoldLeft(tk)>0 && PosPL()>0) { hold++; continue; }
+      double cur=PositionGetDouble(POSITION_VOLUME), vol=(pct>=100)?cur:PartVol(s,cur,cur*pct/100.0);
+      if(vol<=0) { small++; continue; }                 // v2.6.5: never the whole trade instead of a part
       g_trade.SetTypeFillingBySymbol(s); g_trade.SetDeviationInPoints((int)Ed("e_slip"));
-      if(vol>=cur-1e-9) g_trade.PositionClose(tk); else g_trade.PositionClosePartial(tk,vol);
+      if(vol>=cur-1e-9?g_trade.PositionClose(tk):g_trade.PositionClosePartial(tk,vol)) done++; else { fail++; why=g_trade.ResultRetcodeDescription(); }
      }
+   string m=Fmt(pct)+"%: "+L("done ","انجام شد ")+(string)done;
+   if(fail>0)  m+=L(" | failed "," | ناموفق ")+(string)fail+" ("+why+")";
+   if(hold>0)  m+=L(" | prop hold "," | زمان پراپ ")+(string)hold;
+   if(small>0) m+=" | "+g_tooS()+" "+(string)small;
+   if(done+fail+hold+small==0) m=L("No positions to close","معامله‌ای برای بستن نیست");
+   ShowMsg(m,fail+hold+small>0);
   }
 
 void BreakevenNow()
   {
+   int done=0, fail=0, no=0; string why="";
    for(int i=PositionsTotal()-1;i>=0;i--)
      {
       ulong tk=PositionGetTicket(i); if(tk==0) continue;
@@ -4202,8 +4475,14 @@ void BreakevenNow()
       int vi=FindVS(tk); if(vi>=0) { sl=g_vs[vi].sl; tp=g_vs[vi].tp; }     // v2.6.0: hidden SL - the virtual level is moved
       double bid=SymbolInfoDouble(s,SYMBOL_BID), ask=SymbolInfoDouble(s,SYMBOL_ASK), md=MinStopDist(s);
       if((buy && (sl==0||be>sl) && be<bid-md) || (!buy && (sl==0||be<sl) && be>ask+md))
-        { if(vi>=0) g_vs[vi].sl=be; else g_trade.PositionModify(tk,be,tp); }
+        { if(vi>=0) { g_vs[vi].sl=be; done++; } else if(g_trade.PositionModify(tk,be,tp)) done++; else { fail++; why=g_trade.ResultRetcodeDescription(); } }
+      else no++;
      }
+   string m=L("Breakeven: moved ","سربه‌سر: جابه‌جا شد ")+(string)done;
+   if(no>0)   m+=L(" | not in profit enough / already there "," | سود کافی نیست یا قبلاً انجام شده ")+(string)no;
+   if(fail>0) m+=L(" | failed "," | ناموفق ")+(string)fail+" ("+why+")";
+   if(done+no+fail==0) m=L("No open positions","معامله بازی نیست");
+   ShowMsg(m,fail>0);
   }
 
 
@@ -4245,9 +4524,10 @@ void ClosePartTicket(ulong tk,double pct)
    if(!PositionSelectByTicket(tk) || !HoldOK(tk)) return;
    if(pct<=0 || pct>100) { ShowMsg("Percent must be between 0 and 100",true); return; }
    string s=PositionGetString(POSITION_SYMBOL);
-   double cur=PositionGetDouble(POSITION_VOLUME), vol=NormLot(s,cur*pct/100.0);
+   double cur=PositionGetDouble(POSITION_VOLUME), vol=(pct>=100)?cur:PartVol(s,cur,cur*pct/100.0);
+   if(vol<=0) { ShowMsg(Fmt(pct)+"%: "+g_tooS()+L(" - nothing closed"," - چیزی بسته نشد"),true); return; }
    g_trade.SetTypeFillingBySymbol(s); g_trade.SetDeviationInPoints((int)Ed("e_slip"));
-   if(vol>=cur-1e-9) g_trade.PositionClose(tk); else g_trade.PositionClosePartial(tk,vol);
+   if(!(vol>=cur-1e-9?g_trade.PositionClose(tk):g_trade.PositionClosePartial(tk,vol))) ShowMsg("Close failed #"+(string)tk+": "+g_trade.ResultRetcodeDescription(),true);
   }
 
 bool GvOn(string p,ulong tk) { return GlobalVariableCheck(p+(string)tk); }
@@ -4467,7 +4747,7 @@ void MenuEdit(string full)
    bool isOrd=(StringGetCharacter(g_mk,0)=='O');
    ulong tk=(ulong)StringToInteger(StringSubstr(g_mk,1));
    string txt=ObjectGetString(0,full,OBJPROP_TEXT); StringTrimLeft(txt); StringTrimRight(txt); StringReplace(txt,",",".");
-   double v=NormalizeDouble(StringToDouble(txt),DgOf(_Symbol));
+   double v=StringToDouble(txt); if(full!="TA_XM_fPC") v=NormPx(_Symbol,v);
    if(full=="TA_XM_fPC") { g_mpc=MathMax(1,MathMin(100,v)); g_mfill=true; UpdateLines(); return; }
    // a field only loses focus (MT5 still sends "end edit"): nothing typed -> nothing changes
    string shown=(full=="TA_XM_fP")?g_mfP:((full=="TA_XM_fS")?g_mfS:g_mfT);
@@ -4518,7 +4798,7 @@ double TodayProfit()
      {
       ulong tk=HistoryDealGetTicket(i); if(tk==0) continue;
       long ty=HistoryDealGetInteger(tk,DEAL_TYPE); if(ty!=DEAL_TYPE_BUY && ty!=DEAL_TYPE_SELL) continue;
-      sum+=HistoryDealGetDouble(tk,DEAL_PROFIT)+HistoryDealGetDouble(tk,DEAL_SWAP)+HistoryDealGetDouble(tk,DEAL_COMMISSION);
+      sum+=HistoryDealGetDouble(tk,DEAL_PROFIT)+HistoryDealGetDouble(tk,DEAL_SWAP)+HistoryDealGetDouble(tk,DEAL_COMMISSION)+HistoryDealGetDouble(tk,DEAL_FEE);
      }
    return sum;
   }
@@ -4538,24 +4818,34 @@ void UpdateStats(bool force=false)
    double net[4], gp[4], gl[4], wd[7]; int nt[4], nw[4], wn[7];
    ArrayInitialize(net,0); ArrayInitialize(gp,0); ArrayInitialize(gl,0); ArrayInitialize(wd,0);
    ArrayInitialize(nt,0); ArrayInitialize(nw,0); ArrayInitialize(wn,0);
-   if(HistorySelect(st[3],now+86400))
+   // v2.6.5: one trade = one position with all its deals (part closes, commission of the entry); it counts when it is fully closed.
+   // Before, each part close was a trade of its own and the entry commission was missing in win rate and PF.
+   if(HistorySelect(st[3]-90*86400,now+86400))
      {
-      int n=HistoryDealsTotal();
+      int n=HistoryDealsTotal(), np=0;
+      CHashMap<long,int> ix; double pr[], vi[], vo[]; datetime tl[];
       for(int i=0;i<n;i++)
         {
          ulong tk=HistoryDealGetTicket(i); if(tk==0) continue;
          long ty=HistoryDealGetInteger(tk,DEAL_TYPE); if(ty!=DEAL_TYPE_BUY && ty!=DEAL_TYPE_SELL) continue;
          datetime t=(datetime)HistoryDealGetInteger(tk,DEAL_TIME);
          double r=HistoryDealGetDouble(tk,DEAL_PROFIT)+HistoryDealGetDouble(tk,DEAL_SWAP)+HistoryDealGetDouble(tk,DEAL_COMMISSION)+HistoryDealGetDouble(tk,DEAL_FEE);
-         long en=HistoryDealGetInteger(tk,DEAL_ENTRY);
-         bool out=(en==DEAL_ENTRY_OUT || en==DEAL_ENTRY_OUT_BY || en==DEAL_ENTRY_INOUT);
-         for(int k=0;k<4;k++)
+         for(int k=0;k<4;k++) if(t>=st[k]) net[k]+=r;         // net = money booked in the period
+         long pid=HistoryDealGetInteger(tk,DEAL_POSITION_ID), en=HistoryDealGetInteger(tk,DEAL_ENTRY); int j=-1;
+         if(!ix.TryGetValue(pid,j))
            {
-            if(t<st[k]) continue;
-            net[k]+=r;
-            if(out) { nt[k]++; if(r>0) { nw[k]++; gp[k]+=r; } else gl[k]-=r; }
+            j=np++; ix.Add(pid,j);
+            if(np>ArraySize(pr)) { ArrayResize(pr,np+500); ArrayResize(vi,np+500); ArrayResize(vo,np+500); ArrayResize(tl,np+500); }
+            pr[j]=0; vi[j]=0; vo[j]=0; tl[j]=0;
            }
-         if(out) { MqlDateTime dd; TimeToStruct(t,dd); wd[dd.day_of_week]+=r; wn[dd.day_of_week]++; }
+         pr[j]+=r;
+         if(en==DEAL_ENTRY_IN) vi[j]+=HistoryDealGetDouble(tk,DEAL_VOLUME); else { vo[j]+=HistoryDealGetDouble(tk,DEAL_VOLUME); tl[j]=t; }
+        }
+      for(int j=0;j<np;j++)
+        {
+         if(vo[j]<=0 || vo[j]<vi[j]-1e-8) continue;           // still open
+         for(int k=0;k<4;k++) if(tl[j]>=st[k]) { nt[k]++; if(pr[j]>0) { nw[k]++; gp[k]+=pr[j]; } else gl[k]-=pr[j]; }
+         if(tl[j]>=st[3]) { MqlDateTime dd; TimeToStruct(tl[j],dd); wd[dd.day_of_week]+=pr[j]; wn[dd.day_of_week]++; }
         }
      }
    // every line must fit the 280 px panel: one short header line, then numbers only
@@ -4718,7 +5008,7 @@ double TrailSL(string s,bool buy,ulong tk)
       v=buy?iLow(s,tf,idx):iHigh(s,tf,idx);
       cand=buy?v-p3*pt:v+p3*pt;
      }
-   return NormalizeDouble(cand,dg);
+   return NormPx(s,cand);
   }
 
 void TrailPartial(ulong tk,string s,double profPts,double start)
@@ -4730,11 +5020,13 @@ void TrailPartial(ulong tk,string s,double profPts,double start)
    if(due<=done) return;
    if(!HoldOK(tk)) return;
    double iv; if(GlobalVariableCheck(ik)) iv=GlobalVariableGet(ik); else { iv=PositionGetDouble(POSITION_VOLUME); GlobalVariableSet(ik,iv); }
-   double cur=PositionGetDouble(POSITION_VOLUME), vol=NormLot(s,iv*pct/100.0);
+   double cur=PositionGetDouble(POSITION_VOLUME), vol=((done+1)*pct>=99.99)?cur:PartVol(s,cur,iv*pct/100.0);
+   if(vol<=0) { GlobalVariableSet(gk,done+1); return; }   // v2.6.5: too small to split: the trade stays open
+   string rq="TA_tp"+(string)tk; if(!RqDue(rq)) return;
    g_trade.SetTypeFillingBySymbol(s); g_trade.SetDeviationInPoints((int)Ed("e_slip"));
    bool ok;
    if(vol>=cur-1e-9) ok=g_trade.PositionClose(tk); else ok=g_trade.PositionClosePartial(tk,vol);
-   if(ok) GlobalVariableSet(gk,done+1);
+   if(ok) { RqClear(rq); GlobalVariableSet(gk,done+1); } else RqFail(rq);
   }
 
 void ManageTrail()
@@ -4748,8 +5040,8 @@ void ManageTrail()
       if(!gT && !GlobalVariableCheck("TA_TR_"+(string)tk)) continue;
       if(gT && !GlobalVariableCheck("TA_TR_"+(string)tk) && !MPass(s,PositionGetInteger(POSITION_MAGIC))) continue;
       bool buy=(PositionGetInteger(POSITION_TYPE)==POSITION_TYPE_BUY);
-      double pt=PtOf(s), open=PositionGetDouble(POSITION_PRICE_OPEN), sl=PositionGetDouble(POSITION_SL), tp=PositionGetDouble(POSITION_TP);
-      int vi=FindVS(tk); if(vi>=0) { sl=g_vs[vi].sl; tp=g_vs[vi].tp; }     // v2.6.0: hidden SL/TP - the virtual level is moved
+      double pt=PtOf(s), open=PositionGetDouble(POSITION_PRICE_OPEN), sl=PositionGetDouble(POSITION_SL);
+      int vi=FindVS(tk); if(vi>=0) sl=g_vs[vi].sl;         // v2.6.0: hidden SL/TP - the virtual level is moved
       double bid=SymbolInfoDouble(s,SYMBOL_BID), ask=SymbolInfoDouble(s,SYMBOL_ASK);
       double prof=(buy?bid-open:open-ask)/pt, start=TrailStartPts(tk), step=TPp(2,tk);
       if(start<0 || prof<start) continue;
@@ -4769,8 +5061,8 @@ void ManageTrail()
          if(sl>0 && cand>=sl) continue;
          if(g_trT==TR_PIPS && sl>0 && sl-cand<step*pt) continue;
         }
-      if(vi>=0) { g_vs[vi].sl=cand; GlobalVariableSet("TA_AT_"+(string)tk,1); }
-      else if(g_trade.PositionModify(tk,cand,tp)) GlobalVariableSet("TA_AT_"+(string)tk,1);
+      string rq="TA_sl"+(string)tk; if(!RqDue(rq)) continue;
+      if(SlTry(tk,cand,rq)) GlobalVariableSet("TA_AT_"+(string)tk,1);
      }
   }
 
@@ -4788,8 +5080,8 @@ void ManageBE()
       if(!gB && !own) continue;
       if(!own && !MPass(s,PositionGetInteger(POSITION_MAGIC))) continue;
       bool buy=(PositionGetInteger(POSITION_TYPE)==POSITION_TYPE_BUY);
-      double pt=PtOf(s), open=PositionGetDouble(POSITION_PRICE_OPEN), sl=PositionGetDouble(POSITION_SL), tp=PositionGetDouble(POSITION_TP);
-      int vi=FindVS(tk); if(vi>=0) { sl=g_vs[vi].sl; tp=g_vs[vi].tp; }     // v2.6.0: hidden SL/TP - the virtual level is moved
+      double pt=PtOf(s), open=PositionGetDouble(POSITION_PRICE_OPEN), sl=PositionGetDouble(POSITION_SL);
+      int vi=FindVS(tk); if(vi>=0) sl=g_vs[vi].sl;         // v2.6.0: hidden SL/TP - the virtual level is moved
       double bid=SymbolInfoDouble(s,SYMBOL_BID), ask=SymbolInfoDouble(s,SYMBOL_ASK), md=MinStopDist(s);
       double trig=BeTrigPts(tk), lock=ToPts(lockV,g_beU,tk);
       if(trig<0 || lock<0) continue;
@@ -4797,7 +5089,7 @@ void ManageBE()
       if(!PositionSelectByTicket(tk)) continue;
       double ns=BePrice(tk,lock);
       if((buy && (sl==0||ns>sl) && ns<bid-md) || (!buy && (sl==0||ns<sl) && ns>ask+md))
-        { if(vi>=0) g_vs[vi].sl=ns; else g_trade.PositionModify(tk,ns,tp); }
+        { string rq="TA_sl"+(string)tk; if(RqDue(rq)) SlTry(tk,ns,rq); }
      }
   }
 
@@ -4813,7 +5105,7 @@ void DelPlanAt(int i)
 void CreatePlan(ulong tk)
   {
    if(!PositionSelectByTicket(tk)) return;
-   string s=PositionGetString(POSITION_SYMBOL); double pt=PtOf(s); int dg=DgOf(s);
+   string s=PositionGetString(POSITION_SYMBOL); double pt=PtOf(s);
    double open=PositionGetDouble(POSITION_PRICE_OPEN), sl=PositionGetDouble(POSITION_SL), tp=PositionGetDouble(POSITION_TP);
    bool buy=(PositionGetInteger(POSITION_TYPE)==POSITION_TYPE_BUY);
    int vi=FindVS(tk); if(vi>=0) { if(sl<=0) sl=g_vs[vi].sl; if(tp<=0) tp=g_vs[vi].tp; }
@@ -4836,17 +5128,49 @@ void CreatePlan(ulong tk)
         {
          a++; double pts=Ed("e_tpd"+ks); if(g_ptU==1) pts*=rD; if(pts<=0 && tpD>0) pts=tpD*a/(nT+1);
          string pk="TA_P"+ks+"_"+(string)tk; if(GlobalVariableCheck(pk)) pts=GlobalVariableGet(pk);   // level moved on the Lines tool for this trade
-         if(pts>0) { pl.tpPct[k]=pc; pl.tpPrice[k]=NormalizeDouble(buy?open+pts*pt:open-pts*pt,dg); }
+         if(pts>0) { pl.tpPct[k]=pc; pl.tpPrice[k]=NormPx(s,buy?open+pts*pt:open-pts*pt); }
         }
       double ps=Ed("e_slp"+ks);
       if(Tg("t_slp") && ps>0)
         {
          b++; double pts2=Ed("e_sld"+ks); if(g_ptU==1) pts2*=rD; if(pts2<=0 && slSpan>0) pts2=slSpan*b/(nS+1);
          string pk2=PartGV(false,k+1,tk); if(GlobalVariableCheck(pk2)) pts2=GlobalVariableGet(pk2);
-         if(pts2>0) { pl.slPct[k]=ps; pl.slPrice[k]=NormalizeDouble(buy?open-pts2*pt:open+pts2*pt,dg); }
+         if(pts2>0) { pl.slPct[k]=ps; pl.slPrice[k]=NormPx(s,buy?open-pts2*pt:open+pts2*pt); }
         }
      }
+   // v2.6.5: no TP / SL yet, so automatic levels could not be placed: bit 2 / 4 = this side waits (see FillPlan)
+   bool hT=false, hS=false; for(int k=0;k<5;k++) { if(pl.tpPct[k]>0) hT=true; if(pl.slPct[k]>0) hS=true; }
+   if(Tg("t_tpp") && nT>0 && !hT) pl.beAfter|=2;
+   if(Tg("t_slp") && nS>0 && !hS) pl.beAfter|=4;
    int n=ArraySize(g_pl); ArrayResize(g_pl,n+1); g_pl[n]=pl;
+  }
+
+// v2.6.5: called with the position selected. A side that waited for a TP / SL gets its levels when the trade has one, and levels
+// dragged on the Lines tool of another chart (GV written a moment after the order) are taken over in the first seconds.
+void FillPlan(int i,ulong tk,string s,bool buy,double bid,double ask)
+  {
+   int w=g_pl[i].beAfter&6; double pt=PtOf(s), op=PositionGetDouble(POSITION_PRICE_OPEN);
+   if(TimeCurrent()-(datetime)PositionGetInteger(POSITION_TIME)<10)
+      for(int k=0;k<5;k++) for(int sd=0;sd<2;sd++)
+        {
+         string gv=PartGV(sd==0,k+1,tk); if(!GlobalVariableCheck(gv)) continue;
+         double lv=NormPx(s,(buy==(sd==0))?op+GlobalVariableGet(gv)*pt:op-GlobalVariableGet(gv)*pt);
+         if(sd==0) { if(g_pl[i].tpPct[k]>0 && (g_pl[i].tpMask&(1<<k))==0) g_pl[i].tpPrice[k]=lv; }
+         else      { if(g_pl[i].slPct[k]>0 && (g_pl[i].slMask&(1<<k))==0) g_pl[i].slPrice[k]=lv; }
+        }
+   if(w==0) return;
+   double sl=PositionGetDouble(POSITION_SL), tp=PositionGetDouble(POSITION_TP); int vi=FindVS(tk); if(vi>=0) { sl=g_vs[vi].sl; tp=g_vs[vi].tp; }
+   if(((w&2)==0 || tp<=0) && ((w&4)==0 || sl<=0)) return;
+   int n=ArraySize(g_pl); CreatePlan(tk); if(ArraySize(g_pl)<=n) return;
+   PartPlan x=g_pl[n]; ArrayResize(g_pl,n);
+   bool gT=false, gS=false; double px=buy?bid:ask;
+   for(int k=0;k<5;k++)
+     {
+      if((w&2)!=0 && x.tpPct[k]>0) { gT=true; if(buy?px<x.tpPrice[k]:px>x.tpPrice[k]) { g_pl[i].tpPct[k]=x.tpPct[k]; g_pl[i].tpPrice[k]=x.tpPrice[k]; } }   // a passed level is left out
+      if((w&4)!=0 && x.slPct[k]>0) { gS=true; if(buy?px>x.slPrice[k]:px<x.slPrice[k]) { g_pl[i].slPct[k]=x.slPct[k]; g_pl[i].slPrice[k]=x.slPrice[k]; } }
+     }
+   if(gT) g_pl[i].beAfter&=~2; if(gS) g_pl[i].beAfter&=~4;
+   if(!PositionSelectByTicket(tk)) return;
   }
 
 // ---- v2.6.3: retry timing for trade requests that were refused (part closes, virtual pending orders)
@@ -4894,7 +5218,7 @@ void PartDone(int i,ulong tk,int k,bool isTP,string q)
    GlobalVariableDel(q);
    string nm=(isTP?"TP":"SL")+IntegerToString(k+1);
    if(RqClear(q)>0) ShowMsg(L("Part "+nm+" closed after a retry (#"+(string)tk+")","بستن جزئی "+nm+" با تلاش دوباره انجام شد (#"+(string)tk+")"));
-   if(first && g_pl[i].beAfter==1 && PositionSelectByTicket(tk)) SetPosSL(tk,BePrice(tk,0));
+   if(first && (g_pl[i].beAfter&1)!=0 && PositionSelectByTicket(tk)) SetPosSL(tk,BePrice(tk,0));
   }
 // returns true when a close was sent or is waiting: the other levels of this trade wait for the next pass
 bool PartStep(int i,ulong tk,string s,bool buy,double bid,double ask,int k,bool isTP)
@@ -4912,8 +5236,15 @@ bool PartStep(int i,ulong tk,string s,bool buy,double bid,double ask,int k,bool 
    if(pend && cur<=GlobalVariableGet(q)+st*0.5) { PartDone(i,tk,k,isTP,q); return true; }
    if(!pend && PartBusy(tk,q)) return true;
    if(!RqDue(q)) return true;
-   if(!pend) GlobalVariableSet(q,MathMax(0.0,cur-NormLot(s,g_pl[i].initVol*pc/100.0)));
    string nm=(isTP?"TP":"SL")+IntegerToString(k+1);
+   if(!pend)
+     {
+      // v2.6.5: the whole trade is closed only when the levels up to this one add up to 100 %; a part that is too small is skipped
+      double cum=pc; for(int j=0;j<5;j++) if((msk&(1<<j))!=0) cum+=isTP?g_pl[i].tpPct[j]:g_pl[i].slPct[j];
+      double pv=(cum>=99.99)?cur:PartVol(s,cur,g_pl[i].initVol*pc/100.0);
+      if(pv<=0) { ShowMsg(L("Part ","بستن جزئی ")+nm+" #"+(string)tk+": "+g_tooS()+L(" - nothing closed"," - چیزی بسته نشد")); PartDone(i,tk,k,isTP,q); return true; }
+      GlobalVariableSet(q,MathMax(0.0,cur-pv));
+     }
    int left=HoldLeft(tk);
    if(left>0 && PosPL()>0)                           // prop minimum hold: the close waits, it is not dropped
      {
@@ -4943,11 +5274,13 @@ void ManageParts()
    for(int i=ArraySize(g_pl)-1;i>=0;i--)
      {
       ulong tk=g_pl[i].ticket;
-      if(!PositionSelectByTicket(tk)) { if(g_master) DelPlanAt(i); continue; }
+      if(!PositionSelectByTicket(tk)) { if(g_master && g_ready && GoneFor("p"+(string)tk)) { GoneClear("p"+(string)tk); DelPlanAt(i); } continue; }
+      GoneClear("p"+(string)tk);
       string s=PositionGetString(POSITION_SYMBOL);
       if(!Mgr(s)) continue;                               // another panel manages this symbol
       bool buy=(PositionGetInteger(POSITION_TYPE)==POSITION_TYPE_BUY);
       double bid=SymbolInfoDouble(s,SYMBOL_BID), ask=SymbolInfoDouble(s,SYMBOL_ASK);
+      FillPlan(i,tk,s,buy,bid,ask);
       for(int k=0;k<5;k++)
         {
          if(PartStep(i,tk,s,buy,bid,ask,k,true)) break;
@@ -5004,13 +5337,23 @@ void ApplyPlans()
 //---------------------------------------------------------------- virtual SL/TP and virtual pending
 // v2.6.0 Smart SL (Guard page): a hidden SL is hit only when a candle of this chart's timeframe has CLOSED beyond it.
 // Called with the position selected. Without candle data for the symbol the plain price check is used.
-bool SmartSLHit(string s,bool buy,double sl,double px)
+// v2.6.5: the timeframe of the chart on which Smart SL was turned on, for every panel (was: the managing chart's own, which could
+// be another chart of the symbol)
+ENUM_TIMEFRAMES SslTF() { int v=(int)GetG("sslTF",0); return (v>0 && PeriodSeconds((ENUM_TIMEFRAMES)v)>0)?(ENUM_TIMEFRAMES)v:(ENUM_TIMEFRAMES)_Period; }
+// v2.6.5: only a candle that closed AFTER the SL got its present price counts (GV TA_SV_ / TA_ST_<ticket>: price and time).
+// Before, a trailing or breakeven step above the last close closed the trade at once, far from the SL.
+bool SmartSLHit(ulong tk,string s,bool buy,double sl,double px)
   {
    bool now=buy?(px<=sl):(px>=sl);
    if(Find("TA_t_ssl")<0 || !Tg("t_ssl")) return now;
-   datetime bt=iTime(s,PERIOD_CURRENT,1); double c=iClose(s,PERIOD_CURRENT,1);
+   string kv="TA_SV_"+(string)tk, kt="TA_ST_"+(string)tk;
+   if(!GlobalVariableCheck(kt) || !GlobalVariableCheck(kv) || GlobalVariableGet(kv)!=sl) { GlobalVariableSet(kv,sl); GlobalVariableSet(kt,(double)TimeCurrent()); }
+   datetime st=(datetime)GlobalVariableGet(kt);
+   ENUM_TIMEFRAMES tf=SslTF();
+   datetime bt=iTime(s,tf,1); double c=iClose(s,tf,1);
    if(bt<=0 || c<=0) return now;
-   if(bt+PeriodSeconds(PERIOD_CURRENT)<=(datetime)PositionGetInteger(POSITION_TIME)) return false;   // that candle closed before the trade was opened
+   if(bt+PeriodSeconds(tf)<=(datetime)PositionGetInteger(POSITION_TIME)) return false;   // that candle closed before the trade was opened
+   if(bt+PeriodSeconds(tf)<=st) return false;                                            // ...or before the SL was put here
    return buy?(c<=sl):(c>=sl);
   }
 
@@ -5021,24 +5364,52 @@ void ManageVS()
       ulong tk=g_vs[i].ticket;
       if(PositionSelectByTicket(tk))
         {
+         GoneClear("v"+(string)tk);
          string s=PositionGetString(POSITION_SYMBOL);
          if(!Mgr(s)) continue;                            // only one panel may close it
          bool buy=(PositionGetInteger(POSITION_TYPE)==POSITION_TYPE_BUY);
          double bid=SymbolInfoDouble(s,SYMBOL_BID), ask=SymbolInfoDouble(s,SYMBOL_ASK);
-         bool hit=false, slh=(g_vs[i].sl>0 && SmartSLHit(s,buy,g_vs[i].sl,buy?bid:ask));
+         bool hit=false, slh=(g_vs[i].sl>0 && SmartSLHit(tk,s,buy,g_vs[i].sl,buy?bid:ask));
          if(buy)  hit=(slh||(g_vs[i].tp>0 && bid>=g_vs[i].tp));
          else     hit=(slh||(g_vs[i].tp>0 && ask<=g_vs[i].tp));
-         if(hit) CloseTicket(tk);
+         // v2.6.5: a refused close is sent again after 0.5 s (after 5 attempts every 3 s, was: every tick) and reported; a hit is announced
+         string rq="TA_vs"+(string)tk; int ri=RqIdx(rq);
+         if(!hit) { if(ri>=0) RqClear(rq); continue; }
+         if(ri>=0 && GetTickCount()-g_rqT[ri]<(uint)(g_rqN[ri]<5?500:3000)) continue;
+         double pl=PosPL(); string nm=slh?"SL":"TP"; int hl=HoldLeft(tk);
+         if(hl>0 && pl>0)                                 // prop minimum hold: one message, the close waits
+           {
+            if(RqFail(rq)==1) ShowMsg(L("Hidden "+nm+" #"+(string)tk+" waits for the prop min hold: "+(string)hl+" s","سطح مخفی "+nm+" معامله #"+(string)tk+" منتظر حداقل زمان پراپ: "+(string)hl+" ثانیه"),true);
+            continue;
+           }
+         if(CloseTicket(tk))
+           {
+            RqClear(rq); RqWait(rq);
+            Snd(slh?"stops.wav":"ok.wav");
+            string m=L("Hidden "+nm+" hit: ","سطح مخفی "+nm+" خورد: ")+s+"  "+(pl>=0?"+":"")+DoubleToString(pl,2)+" "+Cur();
+            ShowMsg(m); TgSend(m);
+           }
+         else
+           {
+            int f=RqFail(rq);
+            if(f==1 || f%10==0)
+              {
+               string m=L("HIDDEN "+nm+" #"+(string)tk+" NOT CLOSED: "+g_trade.ResultRetcodeDescription()+" - trying again","سطح مخفی "+nm+" معامله #"+(string)tk+" بسته نشد: "+g_trade.ResultRetcodeDescription()+" - دوباره تلاش می‌شود");
+               ShowMsg(m,true); TgSend(m);
+              }
+           }
         }
-      else if(!OrderSelect(tk) && g_master) DelVSat(i);
+      else if(OrderSelect(tk)) GoneClear("v"+(string)tk);
+      else if(g_master && g_ready && GoneFor("v"+(string)tk)) { GoneClear("v"+(string)tk); DelVSat(i); }   // v2.6.5: only when it is really gone
      }
   }
 
 void ManageVP()
   {
+   if(!g_acctUp) return;                                  // v2.6.5: account not loaded yet
    for(int i=ArraySize(g_vp)-1;i>=0;i--)
      {
-      string s=CharArrayToString(g_vp[i].sym);
+      string s=SymOf(g_vp[i].sym);
       if(!Mgr(s)) continue;                               // only one panel may trigger it (no double position)
       double ask=SymbolInfoDouble(s,SYMBOL_ASK), bid=SymbolInfoDouble(s,SYMBOL_BID);
       int t=g_vp[i].type; bool trig=false, buy=(t==ORDER_TYPE_BUY_STOP||t==ORDER_TYPE_BUY_LIMIT);
@@ -5050,6 +5421,20 @@ void ManageVP()
       if(g_prBlocked) { DelVPat(i); continue; }
       string rq="TA_vp"+IntegerToString(g_vp[i].id);
       if(!RqDue(rq)) continue;                           // v2.6.3: a refused order is sent again after 3 s
+      // v2.6.5: the guards and the risk are checked again now; a Stop whose price was left far behind (EA was off, gap) would
+      // enter with a much bigger risk than planned. The order is kept and opens when the conditions fit.
+      {
+       string why="";
+       double late=(t==ORDER_TYPE_BUY_STOP)?ask-g_vp[i].price:((t==ORDER_TYPE_SELL_STOP)?g_vp[i].price-bid:0), dist=(g_vp[i].sl>0)?MathAbs(g_vp[i].price-g_vp[i].sl):0;
+       if(!GuardOK(s,0,g_vp[i].lot,true)) why=L("Guard limit (spread / lot / trades per day)","حد محافظ (اسپرد / لات / تعداد روز)");
+       else if(dist>0 && late>0.3*dist) why=L("the price is too far past the entry","قیمت خیلی از نقطه ورود رد شده");
+       if(why!="")
+         {
+          int f=RqFail(rq);
+          if(f==1 || f%200==0) ShowMsg(L("Virtual pending "+s+" waits: ","سفارش مجازی "+s+" منتظر است: ")+why,true);
+          continue;
+         }
+      }
       VPend v=g_vp[i]; string cmt=CharArrayToString(v.cmt);
       VPend oco[]; int no=0;                             // OCO partners, kept until the order is really opened
       DelVPat(i);
@@ -5063,13 +5448,13 @@ void ManageVP()
       if(TradeDone(ok))
         {
          RqClear(rq);
-         if(vsl) AddVS(ResultPosId(),v.sl,v.tp);
+         if(vsl) AddVS(ResultPosId(s),v.sl,v.tp);
          for(int q=1;q<=5;q++)                              // part levels moved on the Lines tool follow the trade
            {
             for(int side=0;side<2;side++)
               {
                string po=PartGV(side==0,q,(ulong)v.id);
-               if(GlobalVariableCheck(po)) { GlobalVariableSet(PartGV(side==0,q,ResultPosId()),GlobalVariableGet(po)); GlobalVariableDel(po); }
+               if(GlobalVariableCheck(po)) { GlobalVariableSet(PartGV(side==0,q,ResultPosId(s)),GlobalVariableGet(po)); GlobalVariableDel(po); }
               }
            }
          ShowMsg("Virtual pending triggered: "+s);
@@ -5110,15 +5495,18 @@ bool VPRefused(uint rc)
 
 void HideStops()
   {
+   int done=0, fail=0;
    for(int i=PositionsTotal()-1;i>=0;i--)
      {
       ulong tk=PositionGetTicket(i); if(tk==0) continue;
       if(!Pass(PositionGetString(POSITION_SYMBOL),PositionGetInteger(POSITION_MAGIC))) continue;
       double sl=PositionGetDouble(POSITION_SL), tp=PositionGetDouble(POSITION_TP);
       if(sl<=0 && tp<=0) continue;
-      if(g_trade.PositionModify(tk,0,0)) AddVS(tk,sl,tp);
+      int vi=FindVS(tk); double sl1=sl, tp1=tp; if(vi>=0) { if(sl1<=0) sl1=g_vs[vi].sl; if(tp1<=0) tp1=g_vs[vi].tp; }   // v2.6.5: an already hidden level is kept
+      if(g_trade.PositionModify(tk,0,0)) { AddVS(tk,sl1,tp1); done++; } else fail++;
      }
-   ShowMsg("SL/TP hidden (virtual)");
+   if(done+fail==0) ShowMsg("No SL/TP to hide",true);
+   else ShowMsg(Tx("SL/TP hidden (virtual)")+": "+(string)done+(fail>0?L(" | failed "," | ناموفق ")+(string)fail:""),fail>0);
   }
 
 void ShowStops()
@@ -5149,11 +5537,24 @@ void ManageLimitTrail()
       string gk="TA_LD_"+(string)tk;
       if(!GlobalVariableCheck(gk)) { GlobalVariableSet(gk,MathAbs(ref-op)/pt); continue; }
       double dist=GlobalVariableGet(gk);
-      double np=NormalizeDouble(buy?ref-dist*pt:ref+dist*pt,DgOf(s));
-      if(MathAbs(np-op)<step*pt) continue;
+      double np=NormPx(s,buy?ref-dist*pt:ref+dist*pt);
+      // v2.6.5: only towards the price (Buy Limit up, Sell Limit down). It also ran away from a price that came
+      // nearer, so the order was practically never filled
+      if((buy?np-op:op-np)<MathMax(1.0,step)*pt-pt/2) continue;
+      string rq="TA_lt"+(string)tk; if(!RqDue(rq)) continue;
       double d=np-op;
       PrintFormat("AysaTrade: Limit trailing moves #%I64u %s from %s to %s",tk,s,DoubleToString(op,DgOf(s)),DoubleToString(np,DgOf(s)));
-      OrdMod(tk,np,(sl>0 && !LkS(tk))?NormalizeDouble(sl+d,DgOf(s)):sl,(tp>0 && !LkT(tk))?NormalizeDouble(tp+d,DgOf(s)):tp);
+      if(OrdMod(tk,np,(sl>0 && !LkS(tk))?NormPx(s,sl+d):sl,(tp>0 && !LkT(tk))?NormPx(s,tp+d):tp))
+        {
+         RqClear(rq);
+         int vi=FindVS(tk);                               // v2.6.5: a hidden SL / TP moves with the order (it stayed behind: wrong risk)
+         if(vi>=0)
+           {
+            if(g_vs[vi].sl>0 && !LkS(tk)) g_vs[vi].sl=NormalizeDouble(g_vs[vi].sl+d,DgOf(s));
+            if(g_vs[vi].tp>0 && !LkT(tk)) g_vs[vi].tp=NormalizeDouble(g_vs[vi].tp+d,DgOf(s));
+           }
+        }
+      else if(RqFail(rq)==1) ShowMsg("Modify failed: "+g_trade.ResultRetcodeDescription(),true);
      }
   }
 
@@ -5177,30 +5578,61 @@ void ManageOCO()
       string n=GlobalVariableName(g);
       if(StringFind(n,"TA_OC_")!=0) continue;
       ulong a=(ulong)StringToInteger(StringSubstr(n,6)); ulong b=(ulong)GlobalVariableGet(n);
-      if(!OrderSelect(a)) { GlobalVariableDel(n); continue; }
-      if(OrderSelect(b)) continue;
+      if(!OrderSelect(a)) { if(g_ready) GlobalVariableDel(n); continue; }       // v2.6.5: not while the orders are not loaded
+      if(OrderSelect(b)) { GoneClear("o"+(string)b); continue; }
       // partner is gone: filled (position open, or already closed) -> delete this one; cancelled -> only unlink
       bool filled=PositionSelectByTicket(b);
       if(!filled && HistoryOrderSelect(b)) filled=(HistoryOrderGetInteger(b,ORDER_STATE)==ORDER_STATE_FILLED || HistoryOrderGetInteger(b,ORDER_STATE)==ORDER_STATE_PARTIAL);
-      if(filled) { if(g_trade.OrderDelete(a)) ShowMsg("OCO: partner filled - order #"+(string)a+" deleted"); }
-      GlobalVariableDel(n);
+      // v2.6.5: the link stays until the other order is really deleted, and "cancelled" is believed only after 5 s
+      if(filled)
+        {
+         string rq="TA_oc"+(string)a; if(!RqDue(rq)) continue;
+         if(g_trade.OrderDelete(a)) { RqClear(rq); GoneClear("o"+(string)b); GlobalVariableDel(n); ShowMsg("OCO: partner filled - order #"+(string)a+" deleted"); }
+         else if(RqFail(rq)==1) ShowMsg("Delete failed #"+(string)a+": "+g_trade.ResultRetcodeDescription(),true);
+        }
+      else if(g_ready && GoneFor("o"+(string)b)) { GoneClear("o"+(string)b); GlobalVariableDel(n); }
      }
   }
 
+// v2.6.5: "All symbols" on: the main panel watches all trades together; off: every symbol is watched by its own managing
+// panel (before, only the main panel's symbol was watched). The switch goes off only after the trades are really closed.
+int g_capAct=0;                                           // 0 = watching, 1 = profit target reached, 2 = loss limit reached: closing
 void CheckCaps()
   {
-   bool p=Tg("t_cpon"), l=Tg("t_clon"); if(!p && !l) return;
-   double tot=0, bal=AccountInfoDouble(ACCOUNT_BALANCE);
-   for(int i=0;i<PositionsTotal();i++)
+   bool all=Tg("t_symall");
+   if(!(all?g_master:g_symMaster)) { g_capAct=0; return; }
+   if(!g_acctUp) return;
+   bool p=Tg("t_cpon"), l=Tg("t_clon");
+   if((g_capAct==1 && !p) || (g_capAct==2 && !l)) g_capAct=0;       // turned off by the user while closing
+   if(g_capAct==0)
      {
-      if(PositionGetTicket(i)==0) continue;
-      if(Pass(PositionGetString(POSITION_SYMBOL),PositionGetInteger(POSITION_MAGIC))) tot+=PosPL();
+      if(!p && !l) return;
+      double tot=0, bal=AccountInfoDouble(ACCOUNT_BALANCE);
+      for(int i=0;i<PositionsTotal();i++) if(PositionGetTicket(i)>0 && AutoPass(false)) tot+=PosPL();
+      double pv=Ed("e_cpv"), pp=Ed("e_cpp"), lv=Ed("e_clv"), lp=Ed("e_clp");
+      if(p && ((pv>0 && tot>=pv)||(pp>0 && bal>0 && tot/bal*100.0>=pp))) g_capAct=1;
+      else if(l && ((lv>0 && tot<=-lv)||(lp>0 && bal>0 && tot/bal*100.0<=-lp))) g_capAct=2;
+      if(g_capAct==0) return;
+      AutoReset(0);
      }
-   double pv=Ed("e_cpv"), pp=Ed("e_cpp"), lv=Ed("e_clv"), lp=Ed("e_clp");
-   if(p && ((pv>0 && tot>=pv)||(pp>0 && bal>0 && tot/bal*100.0>=pp)))
-     { CloseSel(4); SetTg("t_cpon",false); Notify("Profit target reached - positions closed"); }
-   else if(l && ((lv>0 && tot<=-lv)||(lp>0 && bal>0 && tot/bal*100.0<=-lp)))
-     { CloseSel(4); SetTg("t_clon",false); Notify("Loss limit reached - positions closed"); }
+   if(AutoLeft(false)>0)
+     {
+      if(!AutoDue(0)) return;
+      AutoClose(0,false);
+      if(AutoLeft(false)>0) return;
+     }
+   bool prof=(g_capAct==1); g_capAct=0;
+   // the switch is shared: it stays on while another symbol with its own panel still has open trades to protect
+   bool others=false;
+   if(!all)
+      for(int i=PositionsTotal()-1;i>=0 && !others;i--)
+        {
+         if(PositionGetTicket(i)==0) continue;
+         string s=PositionGetString(POSITION_SYMBOL);
+         if(s!=_Symbol && (Tg("t_idall") || PositionGetInteger(POSITION_MAGIC)==(long)InpMagic) && SymHasPanel(s)) others=true;
+        }
+   if(!others) { CfgSync(); SetTg(prof?"t_cpon":"t_clon",false); CfgBump(); }
+   Notify(prof?"Profit target reached - positions closed":"Loss limit reached - positions closed");
   }
 
 //---------------------------------------------------------------- time manager
@@ -5208,7 +5640,7 @@ string TaskText(int i)
   {
    string r="";
    for(int d=0;d<7;d++) if((g_tt[i].rep&(1<<d))!=0) r+=g_dayN[d]+" ";
-   string sy=CharArrayToString(g_tt[i].sym);
+   string sy=SymOf(g_tt[i].sym);
    return (sy!=_Symbol?sy+"  ":"")+TimeToString(g_tt[i].t,TIME_DATE|TIME_MINUTES)+"  "+g_actN[g_tt[i].act]+(r!=""?"  ["+r+"]":"");
   }
 
@@ -5223,11 +5655,31 @@ void RefreshTasks()
    if(g_page==5 && !g_min) ShowPage();
   }
 
+// next time of a weekly task after now
+datetime NextRep(datetime t,int rep)
+  {
+   datetime now=TimeCurrent(); if(t<now) t+=(datetime)(((long)(now-t)/86400)*86400);
+   for(int g=0;g<9;g++)
+     {
+      MqlDateTime d; TimeToStruct(t,d);
+      if(t>now && (rep&(1<<((d.day_of_week+6)%7)))!=0) return t;
+      t+=86400;
+     }
+   return t;
+  }
+
 void AddTask()
   {
    datetime t=StringToTime(GetT("e_ttime"));
    if(t<=0) { ShowMsg("Bad time format. Use yyyy.mm.dd hh:mi",true); return; }
    int rep=0; for(int d=0;d<7;d++) if(Tg("rp"+IntegerToString(d))) rep|=(1<<d);
+   // v2.6.5: the list shows 6 tasks; a 7th one ran unseen and could not be removed. A time that has passed was dropped without a word
+   if(ArraySize(g_tt)>=6) { ShowMsg(L("Six time tasks at most: remove one first","حداکثر شش کار زمان‌بندی: اول یکی را حذف کنید"),true); return; }
+   if(t<=TimeCurrent())
+     {
+      if(rep==0) { ShowMsg(L("This time has already passed (server time) - not added","این زمان گذشته است (ساعت سرور) - اضافه نشد"),true); return; }
+      t=NextRep(t,rep);
+     }
    int n=ArraySize(g_tt); ArrayResize(g_tt,n+1);
    g_tt[n].t=t; g_tt[n].act=g_tact; g_tt[n].rep=rep;
    g_tt[n].lot=Tg("t_lot")?-1.0:Ed("e_lot"); g_tt[n].sl=g_sl; g_tt[n].tp=g_tp;
@@ -5256,17 +5708,13 @@ void ManageTasks()
    if(!g_symMaster) return;                            // another panel on this symbol runs the tasks
    for(int i=ArraySize(g_tt)-1;i>=0;i--)
      {
-      if(CharArrayToString(g_tt[i].sym)!=_Symbol) continue;   // a task runs on the chart of its own symbol
+      if(SymOf(g_tt[i].sym)!=_Symbol) continue;   // a task runs on the chart of its own symbol
       if(now<g_tt[i].t) continue;
       if(now-g_tt[i].t<=120) RunTask(i);
+      else ShowMsg(L("Time task missed (the EA was not running): ","کار زمان‌بندی از دست رفت (اکسپرت روشن نبود): ")+TaskText(i),true);
       if(g_tt[i].rep!=0)
         {
-         datetime nt=g_tt[i].t;
-         for(int g=0;g<8;g++)
-           {
-            nt+=86400; MqlDateTime dt; TimeToStruct(nt,dt);
-            if((g_tt[i].rep&(1<<((dt.day_of_week+6)%7)))!=0) break;
-           }
+         datetime nt=NextRep(g_tt[i].t,g_tt[i].rep);
          g_tt[i].t=nt;
         }
       else { int n=ArraySize(g_tt); for(int k=i;k<n-1;k++) g_tt[k]=g_tt[k+1]; ArrayResize(g_tt,n-1); }
@@ -5332,6 +5780,7 @@ bool Alive(ulong t) { return PositionSelectByTicket(t) || OrderSelect(t) || Find
 
 void CleanGV()
   {
+   if(!g_ready) return;                                   // v2.6.5: trades not loaded: nothing may be judged "closed"
    for(int i=GlobalVariablesTotal()-1;i>=0;i--)
      {
       string n=GlobalVariableName(i);
@@ -5341,7 +5790,7 @@ void CleanGV()
       else if(pre=="TA_LD_") { if(!OrderSelect(tk)) GlobalVariableDel(n); }
       else if(pre=="TA_LK_") GlobalVariableDel(n);    // old single lock (v1.2), replaced by per-level locks
       else if(StringSubstr(n,0,4)=="TA_Q" && StringSubstr(n,5,1)=="_") { if(!Alive(tk)) GlobalVariableDel(n); }   // v2.6.3 part close targets
-      else if(pre=="TA_OC_" || pre=="TA_TR_" || pre=="TA_BE_" || pre=="TA_CL_" || pre=="TA_LE_" || pre=="TA_LS_" || pre=="TA_LT_" || pre=="TA_VX_" || pre=="TA_HV_" || pre=="TA_TS_" || pre=="TA_BT_" || pre=="TA_RR_" || pre=="TA_AP_" || pre=="TA_AT_" ||
+      else if(pre=="TA_OC_" || pre=="TA_TR_" || pre=="TA_BE_" || pre=="TA_CL_" || pre=="TA_LE_" || pre=="TA_LS_" || pre=="TA_LT_" || pre=="TA_VX_" || pre=="TA_HV_" || pre=="TA_TS_" || pre=="TA_BT_" || pre=="TA_RR_" || pre=="TA_SV_" || pre=="TA_ST_" || pre=="TA_AP_" || pre=="TA_AT_" ||
               pre=="TA_P1_" || pre=="TA_P2_" || pre=="TA_P3_" || pre=="TA_P4_" || pre=="TA_P5_" ||
               pre=="TA_S1_" || pre=="TA_S2_" || pre=="TA_S3_" || pre=="TA_S4_" || pre=="TA_S5_")
         { if(!Alive(tk)) GlobalVariableDel(n); }
@@ -5480,30 +5929,34 @@ void SaveState()
   }
 
 template<typename T>
-void SaveArr(string nm,T &a[])
+bool SaveArr(string nm,T &a[])
   {
-   int h=FileOpen(nm,FILE_WRITE|FILE_BIN); if(h==INVALID_HANDLE) return;
+   int h=FileOpen(nm,FILE_WRITE|FILE_BIN); if(h==INVALID_HANDLE) return false;
    int n=ArraySize(a); FileWriteInteger(h,n,INT_VALUE);
-   if(n>0) FileWriteArray(h,a,0,n);
+   bool ok=(n<=0 || (int)FileWriteArray(h,a,0,n)==n);
    FileClose(h);
+   return ok;
   }
 
+// false = the file is there but could not be opened: the array is left as it is
 template<typename T>
-void LoadArr(string nm,T &a[])
+bool LoadArr(string nm,T &a[])
   {
+   if(!FileIsExist(nm)) { ArrayResize(a,0); return true; }
+   int h=FileOpen(nm,FILE_READ|FILE_BIN|FILE_SHARE_READ); if(h==INVALID_HANDLE) return false;
    ArrayResize(a,0);
-   if(!FileIsExist(nm)) return;
-   int h=FileOpen(nm,FILE_READ|FILE_BIN); if(h==INVALID_HANDLE) return;
    int n=(int)FileReadInteger(h,INT_VALUE);
-   if(n>0 && n<100000) { ArrayResize(a,n); FileReadArray(h,a,0,n); }
+   if(n>0 && n<100000) { ArrayResize(a,n); int got=(int)FileReadArray(h,a,0,n); if(got<n) ArrayResize(a,MathMax(0,got)); }
    FileClose(h);
+   return true;
   }
 
-string FN(string t) { return "TA_"+(string)AccountInfoInteger(ACCOUNT_LOGIN)+"_"+t+".bin"; }
-void SaveFiles() { SaveArr(FN("vs"),g_vs); SaveArr(FN("vp"),g_vp); SaveArr(FN("pl"),g_pl); SaveArr(FN("tt2"),g_tt); }
-void LoadFiles()
+long g_dataAcc=0;                       // v2.6.5: account whose virtual orders / plans are in memory (not simply "the login now")
+string FN(string t) { return "TA_"+(string)g_dataAcc+"_"+t+".bin"; }
+bool SaveFiles() { bool a=SaveArr(FN("vs"),g_vs), b=SaveArr(FN("vp"),g_vp), c=SaveArr(FN("pl"),g_pl), d=SaveArr(FN("tt2"),g_tt); return a && b && c && d; }
+bool LoadFiles()
   {
-   LoadArr(FN("vs"),g_vs); LoadArr(FN("vp"),g_vp); LoadArr(FN("pl"),g_pl); LoadArr(FN("tt2"),g_tt);
+   bool a=LoadArr(FN("vs"),g_vs), b=LoadArr(FN("vp"),g_vp), c=LoadArr(FN("pl"),g_pl), d=LoadArr(FN("tt2"),g_tt);
    if(!FileIsExist(FN("tt2")) && FileIsExist(FN("tt")))      // tasks saved by v2.4.4 or older: they get this chart's symbol
      {
       TimeTaskV1 o[]; LoadArr(FN("tt"),o);
@@ -5516,6 +5969,7 @@ void LoadFiles()
       SaveArr(FN("tt2"),g_tt);
       if(n>0) PrintFormat("AysaTrade: %d time task(s) from the older version were assigned to %s",n,_Symbol);
      }
+   return a && b && c && d;
   }
 
 //---------------------------------------------------------------- several Aysa Trade panels on one account
@@ -5571,20 +6025,115 @@ double g_dataRev=-1;
 template<typename T> void CopyArr(T &d[],T &a[]) { int n=ArraySize(a); ArrayResize(d,n); for(int i=0;i<n;i++) d[i]=a[i]; }
 template<typename T> bool SameArr(T &a[],T &b[]) { return ArraySize(a)==ArraySize(b) && (ArraySize(a)==0 || ArrayCompare(a,b)==0); }
 void SnapData() { CopyArr(g_vs0,g_vs); CopyArr(g_vp0,g_vp); CopyArr(g_pl0,g_pl); CopyArr(g_tt0,g_tt); }
-void SyncData()
+// v2.6.5: changes of two panels are merged item by item (key = ticket / id). Before, the panel that saved last overwrote the
+// whole file: while one chart trailed a hidden SL, the hidden SL of a trade just opened on another chart was lost.
+// b = the last common version, m = this panel, t = the file. An item deleted on either side is gone (a triggered virtual order
+// must never come back); a field changed here wins over the file, an unchanged field takes the file's value.
+ulong KeyOf(VStop &a)    { return a.ticket; }
+ulong KeyOf(VPend &a)    { return (ulong)a.id; }
+ulong KeyOf(PartPlan &a) { return a.ticket; }
+void MergeRec(VStop &t,VStop &m,VStop &b) { if(m.sl!=b.sl) t.sl=m.sl; if(m.tp!=b.tp) t.tp=m.tp; }
+void MergeRec(VPend &t,VPend &m,VPend &b)
+  {
+   if(m.type!=b.type) t.type=m.type; if(m.price!=b.price) t.price=m.price; if(m.lot!=b.lot) t.lot=m.lot;
+   if(m.sl!=b.sl) t.sl=m.sl; if(m.tp!=b.tp) t.tp=m.tp;
+  }
+void MergeRec(PartPlan &t,PartPlan &m,PartPlan &b)
+  {
+   if(m.initVol!=b.initVol) t.initVol=m.initVol; if(m.beAfter!=b.beAfter) t.beAfter=m.beAfter;
+   for(int k=0;k<5;k++)
+     {
+      if(m.tpPrice[k]!=b.tpPrice[k]) t.tpPrice[k]=m.tpPrice[k]; if(m.tpPct[k]!=b.tpPct[k]) t.tpPct[k]=m.tpPct[k];
+      if(m.slPrice[k]!=b.slPrice[k]) t.slPrice[k]=m.slPrice[k]; if(m.slPct[k]!=b.slPct[k]) t.slPct[k]=m.slPct[k];
+     }
+   t.tpMask|=m.tpMask; t.slMask|=m.slMask;               // an executed level stays executed
+  }
+template<typename T> int KeyIdx(T &a[],ulong k) { for(int i=0;i<ArraySize(a);i++) if(KeyOf(a[i])==k) return i; return -1; }
+template<typename T> void Push(T &a[],T &x) { int n=ArraySize(a); ArrayResize(a,n+1); a[n]=x; }
+template<typename T> void Merge3(T &m[],T &b[],T &t[])
+  {
+   T r[]; ArrayResize(r,0);
+   for(int i=0;i<ArraySize(t);i++)
+     {
+      ulong k=KeyOf(t[i]); int im=KeyIdx(m,k), ib=KeyIdx(b,k);
+      if(im<0 && ib>=0) continue;                         // deleted on this panel
+      T x=t[i];
+      if(im>=0) { if(ib>=0) MergeRec(x,m[im],b[ib]); else x=m[im]; }
+      Push(r,x);
+     }
+   for(int i=0;i<ArraySize(m);i++)
+     {
+      ulong k=KeyOf(m[i]);
+      if(KeyIdx(t,k)<0 && KeyIdx(b,k)<0) { T x=m[i]; Push(r,x); }     // new on this panel (known before but not in the file = deleted there)
+     }
+   CopyArr(m,r);
+  }
+// time tasks have no id: the whole record is the key
+int TaskIdx(TimeTask &a[],TimeTask &x)
+  {
+   TimeTask p[1], q[1]; p[0]=x;
+   for(int i=0;i<ArraySize(a);i++) { q[0]=a[i]; if(ArrayCompare(p,q)==0) return i; }
+   return -1;
+  }
+void MergeTasks(TimeTask &m[],TimeTask &b[],TimeTask &t[])
+  {
+   TimeTask r[]; ArrayResize(r,0);
+   for(int i=0;i<ArraySize(t);i++) { TimeTask x=t[i]; if(TaskIdx(b,x)>=0 && TaskIdx(m,x)<0) continue; Push(r,x); }
+   for(int i=0;i<ArraySize(m);i++) { TimeTask x=m[i]; if(TaskIdx(b,x)<0 && TaskIdx(t,x)<0) Push(r,x); }
+   CopyArr(m,r);
+  }
+
+// one panel at a time may read-merge-write the files. The lock is a time stamp, so a crashed panel cannot hold it for ever
+bool DataLock(bool wait)
+  {
+   string n="TAdata_lk";
+   for(int k=0;k<(wait?25:1);k++)
+     {
+      if(k>0) Sleep(20);
+      if(!GlobalVariableCheck(n)) GlobalVariableTemp(n);
+      double v=GlobalVariableGet(n), now=(double)TimeLocal();
+      if(v>0 && MathAbs(now-v)<5) continue;
+      if(GlobalVariableSetOnCondition(n,now,v)) return true;
+     }
+   return false;
+  }
+void DataUnlock() { GlobalVariableSet("TAdata_lk",0); }
+
+void SyncData(bool wait=false)
   {
    double rev=GlobalVariableCheck("TAdata_rev")?GlobalVariableGet("TAdata_rev"):0;
    bool mine=!(SameArr(g_vs,g_vs0) && SameArr(g_vp,g_vp0) && SameArr(g_pl,g_pl0) && SameArr(g_tt,g_tt0));
-   if(mine)                                   // this panel changed something: it becomes the latest version
+   if(!mine && rev==g_dataRev) return;
+   if(!DataLock(wait)) return;                            // busy: next second (nothing is lost, the change stays in memory)
+   rev=GlobalVariableCheck("TAdata_rev")?GlobalVariableGet("TAdata_rev"):0;
+   bool other=(rev!=g_dataRev);
+   if(other)                                              // another panel saved since our last pass
      {
-      if(rev!=g_dataRev && g_dataRev>=0) Print("AysaTrade: virtual orders / plans were changed on two panels at the same moment; the change on ",_Symbol," was kept");
-      SaveFiles(); SnapData(); g_dataRev=rev+1; GlobalVariableSet("TAdata_rev",g_dataRev);
+      VStop f1[]; VPend f2[]; PartPlan f3[]; TimeTask f4[];
+      if(!LoadArr(FN("vs"),f1) || !LoadArr(FN("vp"),f2) || !LoadArr(FN("pl"),f3) || !LoadArr(FN("tt2"),f4)) { DataUnlock(); return; }
+      if(mine) { Merge3(g_vs,g_vs0,f1); Merge3(g_vp,g_vp0,f2); Merge3(g_pl,g_pl0,f3); MergeTasks(g_tt,g_tt0,f4); }
+      else     { CopyArr(g_vs,f1); CopyArr(g_vp,f2); CopyArr(g_pl,f3); CopyArr(g_tt,f4); }
+      // the file is the new common version, also when the save below fails
+      CopyArr(g_vs0,f1); CopyArr(g_vp0,f2); CopyArr(g_pl0,f3); CopyArr(g_tt0,f4); g_dataRev=rev;
      }
-   else if(rev!=g_dataRev)                     // another panel changed something
+   if(mine)
      {
-      LoadFiles(); SnapData(); g_dataRev=rev;
-      RefreshTasks();
+      if(SaveFiles()) { SnapData(); g_dataRev=rev+1; GlobalVariableSet("TAdata_rev",g_dataRev); }
+      else Print("AysaTrade: the file of the virtual orders / plans could not be written - trying again");
      }
+   DataUnlock();
+   if(other) RefreshTasks();
+  }
+
+// first load and change of the trading account
+void DataAccount(long acc)
+  {
+   if(g_dataAcc>0) SyncData(true);                        // last changes go to the file of the old account
+   g_dataAcc=acc;
+   bool lk=DataLock(true), ok=LoadFiles(); SnapData();
+   g_dataRev=!ok?-1:(GlobalVariableCheck("TAdata_rev")?GlobalVariableGet("TAdata_rev"):0);     // -1: read again on the next pass
+   if(lk) DataUnlock();
+   RefreshTasks();
   }
 
 // ---- settings: a change on one panel is saved at once and applied on the others
@@ -5616,6 +6165,8 @@ void CfgSync(string skip="")
       if(id==skip || IsPer(id)) continue;
       if(GlobalVariableCheck(K(id))) { bool v=GlobalVariableGet(K(id))>0; if(v!=Tg(id)) SetTg(id,v); }
      }
+   if(skip!="e_apTM" && GlobalVariableCheck(K("apTM")))          // v2.6.5: the auto pilot time was not passed on to the other panels
+     { int tv=(int)GlobalVariableGet(K("apTM")); string ts=(tv<0)?"":StringFormat("%02d:%02d",tv/100,tv%100); if(ts!=GetT("e_apTM")) SetT("e_apTM",ts); }
    int th=g_th, lg=g_lang;
    g_th=(int)GetG("th",g_th); g_rm=(int)GetG("rm",g_rm); g_trT=(int)GetG("trT",g_trT); g_trTFi=(int)GetG("trTF",g_trTFi); g_tact=(int)GetG("tact",g_tact);
    g_lang=(int)GetG("lang",g_lang)%2;
@@ -5653,6 +6204,17 @@ void SetTrailType(int nt)
   {
    g_trT=(nt+7)%7;
    RefreshTrailUI(); RelayoutTrail(); ShowPage();
+  }
+
+// v2.6.5: symbol names are case-sensitive (EURUSDm): the typed name is used as it is, else the broker's spelling is looked up
+string FindSym(string t)
+  {
+   bool cu=false; if(t=="" ) return _Symbol;
+   if(SymbolExist(t,cu)) return t;
+   string u=t; StringToUpper(u);
+   for(int pass=0;pass<2;pass++)
+      for(int i=0;i<SymbolsTotal(pass==0);i++) { string n=SymbolName(i,pass==0), v=n; StringToUpper(v); if(v==u) return n; }
+   return t;
   }
 
 void ChangeSymbol(string s)
@@ -5721,8 +6283,8 @@ int g_psLoad=0;
 string PsFile(int n) { return "AysaTrade_preset"+IntegerToString(n)+".txt"; }
 bool PsSkip(string k)
   {
-   string ex[10]={"rev","px","py","apTMd","prMig","prDay","prBlk","prPeak","prIB","e_prIB"};
-   for(int i=0;i<10;i++) if(StringFind(k,ex[i])==0) return true;
+   string ex[13]={"rev","px","py","apTMd","apTMa","prMig","prDay","prBlk","prPeak","prIB","e_prIB","prOpK","prUnl"};
+   for(int i=0;i<13;i++) if(StringFind(k,ex[i])==0) return true;
    return false;
   }
 
@@ -5762,7 +6324,7 @@ void PresetLoad(int n)
      }
    FileClose(h);
    if(cnt==0) return;
-   g_gvDirty=true;
+   g_gvDirty=true; APArm();
    g_cfgRev=(GlobalVariableCheck("TAcfg_rev")?GlobalVariableGet("TAcfg_rev"):0)+1;      // the other panels pick up the shared values
    GlobalVariableSet("TAcfg_rev",g_cfgRev);
    Relang(false,L("Preset ","پریست ")+IntegerToString(n)+L(" loaded"," بارگذاری شد"));
@@ -5776,7 +6338,7 @@ void DoTrade(bool buy)
    OpenOrder(buy,g_ot,g_sl,g_tp,-1,NoteOr(GetT("e_cmt")),true);
   }
 
-void ApplyTheme() { CloseDD(); for(int i=0;i<g_n;i++) Col(i); DrawBg(g_panelH,true); RefreshColorPage(); RefreshCombos(); UpdateLines(); ChartRedraw(); }
+void ApplyTheme() { CloseDD(); for(int i=0;i<g_n;i++) Col(i); g_cplSign=2; g_cfC=-1; DrawBg(g_panelH,true); RefreshColorPage(); RefreshCombos(); UpdateLines(); ChartRedraw(); }
 
 //---------------------------------------------------------------- click / edit / key handlers
 void OnClickObj(string full)
@@ -5900,8 +6462,11 @@ void OnClickObj(string full)
    // ---- settings
    else if(id=="t_snd") { if(Tg("t_snd")) PlaySound("ok.wav"); }
    else if(id=="t_prop") { g_prState=0; ManageProp(); UpdateLive(); }
+   else if(id=="b_prU") PropUnlock();
+   else if(id=="t_ssl") { if(Tg("t_ssl")) { PutG("sslTF",(double)(int)_Period); ShowMsg(L("Smart SL uses the candles of ","حالت Smart SL با کندل‌های تایم‌فریم ")+TfName((ENUM_TIMEFRAMES)_Period)+L(""," کار می‌کند")); } }
    else if(id=="t_news") { g_nwChk=0; NewsUpdate(); }
    else if(id=="t_ap") { if(Tg("t_ap")) APStart(); else ShowMsg("Auto Pilot OFF"); UpdateLines(); }
+   else if(id=="t_apFR") { APArm(); if(Tg("t_ap")) APTimeNote(); }
    else if(id=="t_dentry") { ChartSetInteger(0,CHART_MOUSE_SCROLL,!Tg("t_dentry")); if(Tg("t_dentry")) ShowMsg("Draw trade: drag on the chart from entry to SL"); }
    else if(StringFind(id,"u_")==0 && StringLen(id)==5)
      {
@@ -5927,7 +6492,7 @@ void OnEditEnd(string full)
    // v2.6.1 compact bar: Risk and SL are the same values as on the Trade page
    if(id=="cr") { double r=Ed("cr"); if(r>0) { SetT("e_risk",Fmt(r)); SaveOne("e_risk"); } else SetT("cr",GetT("e_risk")); UpdateLive(); UpdateLines(); return; }
    if(id=="cs") { double v=MathAbs(Ed("cs")); if(v>0) { g_sl=v; SyncRR(); RelockFromFields(); RefreshFields(); } else SetT("cs",DoubleToString(g_sl,0)); UpdateLive(); UpdateLines(); return; }
-   if(id=="e_sym") { string s=GetT("e_sym"); StringTrimLeft(s); StringTrimRight(s); StringToUpper(s); if(s!=_Symbol) ChangeSymbol(s); return; }
+   if(id=="e_sym") { string s=GetT("e_sym"); StringTrimLeft(s); StringTrimRight(s); s=FindSym(s); if(s!=_Symbol) ChangeSymbol(s); else SetT("e_sym",_Symbol); return; }
    if(StringFind(id,"e_cl")==0)
      {
       int k=(int)StringToInteger(StringSubstr(id,4)); color c;
@@ -5946,8 +6511,8 @@ void OnEditEnd(string full)
       if(ParseColor(GetT(id),c)) { if(id=="e_ctc1") g_ctC1=c; else g_ctC2=c; SaveState(); }
       RefreshTimerPage(); UpdateCandleTimer(); return;
      }
-   if(id=="e_apTM") { int v=ParseHM(GetT(id)); GlobalVariableSet("TAcfg_apTM",v<0?-1:(v/60)*100+v%60); if(v<0 && GetT(id)!="") { SetT(id,""); ShowMsg("Time format: hh:mm",true); } GlobalVariableDel("TAcfg_apTMd"); }
-   if(StringFind(id,"e_pr")==0) { SaveOne(id); if(id=="e_prH") GlobalVariableDel(K(PrK("prDay"))); ManageProp(); }
+   if(id=="e_apTM") { int v=ParseHM(GetT(id)); PutG("apTM",v<0?-1:(v/60)*100+v%60); if(v<0 && GetT(id)!="") { SetT(id,""); ShowMsg("Time format: hh:mm",true); } APArm(); if(Tg("t_ap")) APTimeNote(); }
+   if(StringFind(id,"e_pr")==0) { SaveOne(id); if(id=="e_prIB") PutG(PrK("prIB"),Ed(id)); if(id=="e_prH") GlobalVariableDel(K(PrK("prDay"))); ManageProp(); }
    if(id=="e_sl" || id=="e_tp" || id=="e_entry") ParseField(id);
    else if(id=="e_rtp" || id=="e_rsl") SyncRR();
    if(StringLen(id)==4 && StringFind(id,"e_p")==0)
@@ -5983,7 +6548,7 @@ void OnKey(int k)
    PrintFormat("AysaTrade: hotkey Ctrl+Shift+%s",ShortToString((ushort)k));
    if(k==HkCode(InpHkBuy))        DoTrade(true);
    else if(k==HkCode(InpHkSell))  DoTrade(false);
-   else if(k==HkCode(InpHkClose)) { if(ConfirmOrder("Close ALL positions?")) CloseSel(4); }
+   else if(k==HkCode(InpHkClose)) { if(ConfirmOrder("closeall",L("close ALL positions","بستن همه معاملات"))) CloseSel(4); }
    else if(k==HkCode(InpHkLines)) { SetTg("t_lines",!Tg("t_lines")); SaveOne("t_lines"); if(Tg("t_lines")) ResetPlan(); UpdateLines(); UpdateDirLock(); }
    else if(k==HkCode(InpHkDraw))
      {
@@ -6069,8 +6634,7 @@ int OnInit()
    g_trade.LogLevel(LOG_LEVEL_ALL);                   // every order / position change of this EA is written to the Experts tab
    g_t0=TimeLocal(); InstScan();
    if(g_nInst<=1 && Tg("t_ltr")) { SetTg("t_ltr",false); SaveOne("t_ltr"); Print("AysaTrade: Limit trailing is off after start (turn it on again on the BE/Lim page)"); }
-   LoadFiles(); SnapData();
-   g_dataRev=GlobalVariableCheck("TAdata_rev")?GlobalVariableGet("TAdata_rev"):0;
+   g_dataAcc=0; DataAccount(AccountInfoInteger(ACCOUNT_LOGIN));   // OnDeinit has saved everything; login 0 (not connected yet): ConnCheck loads the files later
    CfgSync();
    SaveState();                                       // v2.5.0: this chart's own copy of its settings exists from the start
    RefreshColorPage();
@@ -6135,6 +6699,7 @@ void Diag(int id,long lparam,double dparam,string sparam)
 void Relang(bool save=true,string msg="")
   {
    bool ln=Tg("t_lines"), vt=Tg("t_virt"); int pg=g_page;
+   if(Tg("t_dentry")) ChartSetInteger(0,CHART_MOUSE_SCROLL,true);
    if(save) SaveState();                               // false: a preset has just been written to the saved values
    SyncData();
    ObjectsDeleteAll(0,"TA_"); VcReset();
@@ -6158,10 +6723,13 @@ void Relang(bool save=true,string msg="")
 void OnDeinit(const int reason)
   {
    EventKillTimer();
+   if(Tg("t_dentry") || g_drag || g_vdrag || g_dw) ChartSetInteger(0,CHART_MOUSE_SCROLL,true);     // v2.6.5: scrolling stayed off after a timeframe change with the pencil on
+   g_drag=false; g_vdrag=false; g_dw=false;
    LvGuard(false);                                     // give the chart its "drag trade levels" option back
-   SaveState(); SyncData(); GlobalVariablesFlush();
+   SaveState(); SyncData(true); GlobalVariablesFlush();
    GlobalVariableDel(InstName());
    for(int i=0;i<ArraySize(g_hh);i++) IndicatorRelease(g_hh[i]);
+   ArrayResize(g_hk,0); ArrayResize(g_hh,0);           // v2.6.5: a timeframe change keeps the global variables: released handles must not be used again
    ObjectsDeleteAll(0,"TA_"); VcReset();
    if(g_cvOk) { g_cv.Destroy(); g_cvOk=false; }
    if(g_pkOk) { g_pk.Destroy(); g_pkOk=false; }
@@ -6171,11 +6739,12 @@ void OnDeinit(const int reason)
 
 void OnTick()
   {
+   ConnCheck();
    CtAnchor();                                          // record the arrival time of this tick (candle timer, news, prop day)
    ulong t0=GetMicrosecondCount(), ts=t0;
    ManageVP(); ManageVS();
    ManageBE(); ManageTrail(); ManageParts(); DS(18,"tick:Manage1",ts);
-   ManageLimitTrail(); if(g_master) { ManageOCO(); CheckCaps(); } ManageProp(); ManageAP(); DS(19,"tick:Manage2",ts);
+   ManageLimitTrail(); if(g_master) ManageOCO(); CheckCaps(); ManageProp(); ManageAP(); DS(19,"tick:Manage2",ts);
    // v2.5.0: the chart visuals follow the price at most 5 times a second (was: every tick - a fast symbol can send many
    // ticks a second, and each pass kept the EA busy so clicks waited in the queue). OnTimer draws every second too.
    if(GetTickCount()-g_vdrawT>=200) UpdateLines(); else g_vdrawPend=true;
@@ -6230,6 +6799,7 @@ void OnTimer()
    if(InpDiag && cnt%3==0) DiagTick();
    ulong ts=GetMicrosecondCount();
    ChartSize(); DS(0,"ChartSize",ts);
+   ConnCheck();
    InstScan(); CfgSync(); SyncData(); DS(17,"Panels",ts);
    if(g_mdown && GetTickCount()-g_mouseT>1500) g_mdown=false;
    // a drag whose mouse-up was lost (released outside the chart) must not freeze the visuals
@@ -6243,6 +6813,7 @@ void OnTimer()
    DocCapture();     DS(3,"DocCapture",ts);
    ManageVS();       DS(4,"ManageVS",ts);
    if(g_master) ManageOCO(); DS(5,"ManageOCO",ts);
+   CheckCaps();
    ManageProp();     DS(6,"ManageProp",ts);
    ManageAP();       DS(7,"ManageAP",ts);
    NewsUpdate();     DS(8,"NewsUpdate",ts);
@@ -6258,6 +6829,7 @@ void OnTimer()
    if(cnt%60==30 && !g_vdrag) VcCheck();
    KeepOnTop(cnt);   DS(22,"KeepOnTop",ts);
    DrawAutoOff();
+   TgFlush();        DS(23,"Telegram",ts);
    if(InpDiag) { uint ms=(uint)((GetMicrosecondCount()-t0)/1000); if(ms>g_dgTmax) g_dgTmax=ms; }
   }
 

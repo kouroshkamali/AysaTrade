@@ -1,5 +1,37 @@
 # Changelog
 
+## v2.6.5 – reliability release (2026-12-22)
+
+A full review of the source code. Updating is recommended, especially if you use hidden (virtual) SL / TP, Smart SL or the prop-firm guard.
+
+**Stop loss and trailing**
+- **Fix:** Smart SL counts only a candle that closed after the SL was last moved. Together with trailing or breakeven it could close a trade too early.
+- **Fix:** MA, SAR, ATR and Fractal trailing, and the SL = ATR button, stopped working after the chart's timeframe was changed.
+- **Fix:** a hidden SL / TP whose close is refused is retried and reported, and hitting a hidden level is reported too. Pressing Hide again no longer clears a hidden level.
+- **Limit trailing** is now one-way: a Buy Limit only moves up and a Sell Limit only moves down. Before, the order also ran away from an approaching price and was hardly ever filled.
+
+**Orders and partial closes**
+- **Fix:** a partial close never closes the whole trade instead. If the volume cannot be divided, nothing is closed and a message appears.
+- **Confirm orders:** press the same button a second time within 8 seconds. The old pop-up window stopped the EA, and with it hidden SLs, while it was open.
+- **OCO:** if the second order is refused, the first one is deleted too; the other order's link is kept until it is really deleted.
+- **Virtual pending orders** check the spread, lot and trades-per-day limits again when they trigger. A virtual Stop is not opened when price has already gone far past it.
+- Prices are rounded to the symbol's real tick size, and symbol names can be typed in upper or lower case.
+
+**Prop-firm guard and limits**
+- **Fix:** on the day of a deposit the start-of-day balance was wrong, so the daily loss limit did not work that day. Deposits and withdrawals no longer count as trading results.
+- **New:** an Unlock button (press twice) on the Prop page while trading is locked.
+- **Fix:** the total profit / loss limits work for every symbol that has a panel when *All symbols* is off, and a refused close is retried.
+- **Emergency Auto Pilot:** the time action runs only when its time comes after you turned it on or changed it.
+
+**Several charts and start-up**
+- **Fix:** when two panels changed data at the same moment, one could overwrite the other's hidden SL. Changes are now merged.
+- **Safety:** after MetaTrader starts, nothing is closed or cleaned up until the account is loaded and the connection is steady.
+
+**Other**
+- Telegram messages wait in a queue and are sent again after a failure.
+- The Stats page counts each position once, including its partial closes and costs.
+- Several smaller fixes.
+
 ## v2.6.4 – first open-source release (2026-12-18)
 
 Aysa Trade is now open source under the GPL-3.0. Earlier versions were released only as a compiled file on [aysatrade.ir](https://aysatrade.ir).
