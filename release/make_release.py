@@ -11,7 +11,7 @@ def main(out):
     m = re.search(r'#define TA_VER "([^"]+)"', open("src/AysaTrade.mq5", encoding="utf-8-sig").read())
     if not m or m.group(1) != ver: sys.exit(f"src/AysaTrade.mq5 is {m and m.group(1)}, release/VERSION is {ver}")
     log = open("CHANGELOG.md", encoding="utf-8").read().replace("\r\n", "\n")
-    s = re.search(rf"^## {re.escape(ver)}(?![\d.])(.*)\n(.*?)(?=^## |\Z)", log, re.M | re.S)
+    s = re.search(rf"^## {re.escape(ver)}(?![\d.])([^\n]*)\n(.*?)(?=^## |\Z)", log, re.M | re.S)
     if not s or not s.group(2).strip(): sys.exit(f"CHANGELOG.md has no text for {ver}")
     for f, head in (("release/AysaTrade.ex5", b""), ("docs/AysaTrade-Guide-FA.pdf", b"%PDF"), ("docs/AysaTrade-Guide-EN.pdf", b"%PDF")):
         b = open(f, "rb").read()
