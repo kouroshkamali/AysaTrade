@@ -1,0 +1,47 @@
+# Publishes a GitHub Release when release/VERSION names a version that has no release yet:
+# AysaTrade.ex5 + the two PDF guides, with that version's section of CHANGELOG.md as the text.
+# If the version is already released, nothing is published: the job only tests itself with a hidden draft that it deletes again.
+name: Publish release
+
+on:
+  push:
+    branches: [main]
+    paths: ["release/**", ".github/workflows/release.yml"]
+  workflow_dispatch:
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Check the files and write the notes
+        run: python3 release/make_release.py "$RUNNER_TEMP/rel"
+      - name: Publish (or self-test)
+        run: |
+          set -euo pipefail
+          R="$RUNNER_TEMP/rel"; VER="$(cat "$R/version.txt")"; TITLE="$(cat "$R/title.txt")"
+          FILES=(release/AysaTrade.ex5 docs/AysaTrade-Guide-FA.pdf docs/AysaTrade-Guide-EN.pdf)
+          TAGS="$(gh api --paginate "repos/$GH_REPO/releases" --jq '.[].tag_name')"
+          if grep -qxF "$VER" <<<"$TAGS"; then
+            T="selftest-$GITHUB_RUN_ID"
+            trap 'gh release delete "$T" --yes || true' EXIT
+            gh release create "$T" "${FILES[@]}" --draft --target "$GITHUB_SHA" --title "$TITLE" --notes-file "$R/notes.md"
+            N="$(gh release view "$T" --json assets --jq '.assets|length')"
+            [ "$N" = 3 ] || { echo "::error::self-test draft has $N files"; exit 1; }
+            echo "::notice title=Self-test passed::$VER is already released; nothing was published."
+          else
+            gh release create "$VER" "${FILES[@]}" --latest --target "$GITHUB_SHA" --title "$TITLE" --notes-file "$R/notes.md"
+            echo "::notice title=Released::$VER"
+          fi
