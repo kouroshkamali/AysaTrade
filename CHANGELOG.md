@@ -1,5 +1,13 @@
 # Changelog
 
+## v2.6.6 – trailing and breakeven per trade (2026-12-23)
+
+- **New:** trailing and breakeven can be switched off for a single trade. In the trade's **...** menu the *Trailing Stop* and *Break Even* rows now have three states: **Global** (follows the button on the page), **On** and **Off**. Before, this was not possible while the general button was on.
+- The first click on *Global* always reverses what happens now. *Off* is kept after a restart, and the SL stays at its last price.
+- **Fix:** the menu showed *Global* as active for trades that the symbol / magic filter of the Close page leaves out. It now shows *Global off*.
+- The Emergency Auto Pilot is separate: while it is on it still moves the SL, and the panel tells you so when you choose *Off*.
+- Running the EA on several charts? Update all of them: older versions read *Off* as *On*.
+
 ## v2.6.5 – reliability release (2026-12-22)
 
 A full review of the source code. Updating is recommended, especially if you use hidden (virtual) SL / TP, Smart SL or the prop-firm guard.

@@ -11,7 +11,7 @@
 //+------------------------------------------------------------------+
 #property copyright "Aysa Trade"
 #property link      "https://aysatrade.ir"
-#property version   "2.65"
+#property version   "2.66"
 #property description "Aysa Trade (آیسا ترید) - professional trade management panel for MetaTrader 5\nابزار حرفه‌ای مدیریت معاملات در متاتریدر ۵\nhttps://aysatrade.ir   info@aysatrade.ir"
 #include <Trade\Trade.mqh>
 #include <Canvas\Canvas.mqh>
@@ -19,7 +19,7 @@
 #define TA_NAME "Aysa Trade"
 #define TA_SITE "aysatrade.ir"
 #define TA_MAIL "info@aysatrade.ir"
-#define TA_VER "v2.6.5"
+#define TA_VER "v2.6.6"
 #define TA_CMT "Aysa Trade " TA_VER     // default order comment (fits the 31-character broker limit)
 
 enum ENUM_TA_LANG   { LANG_EN=0, LANG_FA=1 };
@@ -4050,6 +4050,12 @@ double ClampAuto(ulong tk,double pts)
   }
 
 // trailing already working on this trade?
+// v2.6.6: trailing / breakeven of one trade (GV TA_TR_ / TA_BE_ <ticket>): no variable = follows the panel's switch, > 0 = On, < 0 = Off.
+// Off wins over the switch of the Trail / BE page. Auto Pilot is separate and does not look at it.
+int  OwnSt(string p,ulong tk) { string k=p+(string)tk; if(!GlobalVariableCheck(k)) return 0; return GlobalVariableGet(k)<0?-1:1; }
+bool AutoOn(string p,ulong tk,bool glob) { int o=OwnSt(p,tk); return o==0?glob:o>0; }
+// next state after a click: the first click on "Global" always reverses what happens now, the third one goes back to "Global"
+int  OwnNext(int o,bool glob) { int a=glob?-1:1; return o==0?a:(o==a?-a:0); }
 bool TrailActive(ulong tk) { return GlobalVariableCheck("TA_AT_"+(string)tk) || GlobalVariableCheck("TA_PT_"+(string)tk); }
 
 // trailing start / breakeven trigger of an open position: a line that can be dragged with the mouse
@@ -4075,8 +4081,8 @@ void DrawAutoLines(string key,ulong tk,bool buy,double op,int ix)
    string s=PositionGetString(POSITION_SYMBOL); long mg=PositionGetInteger(POSITION_MAGIC);
    double pt=PtOf(s), prof=(buy?SymbolInfoDouble(s,SYMBOL_BID)-op:op-SymbolInfoDouble(s,SYMBOL_ASK))/pt;
    bool ap=Tg("t_ap") && Pass(s,mg);
-   bool trOn=ap || GlobalVariableCheck("TA_TR_"+(string)tk) || (Tg("t_trail") && Pass(s,mg));
-   bool beOn=ap || GlobalVariableCheck("TA_BE_"+(string)tk) || (Tg("t_be") && Pass(s,mg));
+   bool trOn=ap || AutoOn("TA_TR_",tk,Tg("t_trail") && Pass(s,mg));
+   bool beOn=ap || AutoOn("TA_BE_",tk,Tg("t_be") && Pass(s,mg));
    bool drg=(g_vdrag && g_vmoved && key==g_pvKey);
    double sl=PositionGetDouble(POSITION_SL); int vi=FindVS(tk); if(vi>=0) sl=g_vs[vi].sl;
    if(sl>0 && (buy?sl>=op:sl<=op)) beOn=false;          // breakeven already done: no more box
@@ -4537,6 +4543,28 @@ void GvTog(string p,ulong tk)
    if(GlobalVariableCheck(k)) GlobalVariableDel(k); else GlobalVariableSet(k,1);
   }
 
+// v2.6.6: does the switch of the Trail / BE page reach this trade or order (Close page filters included)?
+bool GlobFor(string p,ulong tk,bool isOrd)
+  {
+   if(!Tg(p=="TA_TR_"?"t_trail":"t_be")) return false;
+   if(isOrd) return OrderSelect(tk) && Pass(OrderGetString(ORDER_SYMBOL),OrderGetInteger(ORDER_MAGIC));
+   return PositionSelectByTicket(tk) && Pass(PositionGetString(POSITION_SYMBOL),PositionGetInteger(POSITION_MAGIC));
+  }
+string OwnTxt(int o,bool glob) { return o>0?"On":(o<0?"Off":(glob?"Global on":"Global off")); }
+void OwnClick(string p,ulong tk,bool isOrd)
+  {
+   bool gl=GlobFor(p,tk,isOrd), tr=(p=="TA_TR_"); string k=p+(string)tk;
+   int o=OwnNext(OwnSt(p,tk),gl);
+   if(o==0) GlobalVariableDel(k); else GlobalVariableSet(k,o);
+   g_gvDirty=true;
+   bool on=(o==0?gl:o>0);
+   string m=(tr?"Trailing #":"Breakeven #")+(string)tk+": "+OwnTxt(o,gl);
+   // the Auto Pilot has its own trailing and breakeven: say so instead of letting the user believe that the SL stands still
+   bool ap=(!isOrd && Tg("t_ap") && PositionSelectByTicket(tk) && Pass(PositionGetString(POSITION_SYMBOL),PositionGetInteger(POSITION_MAGIC)));
+   if(!on && ap) ShowMsg(m+L(" - but Auto Pilot is ON and still moves the SL"," - ولی Auto Pilot روشن است و SL را جابه‌جا می‌کند"),true);
+   else ShowMsg(m);
+  }
+
 bool MEdit(string nm,int x,int y,int w,int h,string txt,string tip)
   {
    int k=VcFind(nm);
@@ -4636,10 +4664,11 @@ void DrawMenu()
       MBtn("TA_XM_lT",rx,ry,72,MR-2,"TP",C'44,47,55',C'170,174,184',"");
       if(MEdit("TA_XM_fT",rx+72,ry,MW-72,MR-2,tT,L("Take profit (price). 0 = remove. Applied only with Enter after typing","حد سود (قیمت). صفر = حذف. فقط با Enter بعد از تایپ اعمال می‌شود"))) g_mfT=tT; ry+=MR;
      }
-   bool glT=Tg("t_trail"), glB=Tg("t_be");
-   bool tr=GvOn("TA_TR_",tk), be=GvOn("TA_BE_",tk);
-   MRow("trl",rx,ry,"Trailing Stop",tr?"On":(glT?"Global":"Off"),(tr||glT)?on:off,wh,false,L("Trailing stop for this trade only (settings of the Trail page)","تریلینگ استاپ فقط برای همین معامله (با تنظیمات صفحه Trail)")); ry+=MR;
-   MRow("be",rx,ry,"Break Even",be?"On":(glB?"Global":"Off"),(be||glB)?on:off,wh,false,L("Automatic breakeven for this trade only (settings of the BE page)","بریک‌ایون خودکار فقط برای همین معامله (با تنظیمات صفحه Trail)")); ry+=MR;
+   int trS=OwnSt("TA_TR_",tk), beS=OwnSt("TA_BE_",tk);
+   bool glT=GlobFor("TA_TR_",tk,isOrd), glB=GlobFor("TA_BE_",tk,isOrd);
+   string cyc=L(" Off = only this trade stops. Global = as the page's button. Auto Pilot is separate."," Off = فقط همین معامله متوقف. Global = طبق دکمه صفحه. Auto Pilot جداست.");
+   MRow("trl",rx,ry,"Trailing Stop",OwnTxt(trS,glT),AutoOn("TA_TR_",tk,glT)?on:off,wh,false,L("Trailing of this trade: click to change.","تریلینگ همین معامله: برای تغییر کلیک کنید.")+cyc); ry+=MR;
+   MRow("be",rx,ry,"Break Even",OwnTxt(beS,glB),AutoOn("TA_BE_",tk,glB)?on:off,wh,false,L("Breakeven of this trade: click to change.","بریک‌ایون همین معامله: برای تغییر کلیک کنید.")+cyc); ry+=MR;
    MBtn("TA_XM_pc",rx,ry,MW-72,MR-2,"Partial Close  (%)",C'44,47,55',isOrd?C'120,124,134':clrWhite,L("Close a percentage of this trade: type the percent in the box and click the name","بستن درصدی از همین معامله: درصد را در کادر کناری بنویس و روی نام بزن"));
    MEdit("TA_XM_fPC",rx+MW-72,ry,72,MR-2,DoubleToString(g_mpc,0),L("Percent to close","درصد بستن")); ry+=MR;
    int ci=GlobalVariableCheck("TA_CL_"+(string)tk)?(int)GlobalVariableGet("TA_CL_"+(string)tk):-1;
@@ -4720,8 +4749,8 @@ void MenuAction(string act)
       if(!ok) ShowMsg("Expiration failed: "+g_trade.ResultRetcodeDescription(),true);
      }
    else if(act=="edit") { g_medit=!g_medit; g_mfill=true; }
-   else if(act=="trl") GvTog("TA_TR_",tk);
-   else if(act=="be")  GvTog("TA_BE_",tk);
+   else if(act=="trl") OwnClick("TA_TR_",tk,isOrd);
+   else if(act=="be")  OwnClick("TA_BE_",tk,isOrd);
    else if(act=="pc")  { if(!isOrd) { ClosePartTicket(tk,g_mpc); } }
    else if(act=="col")
      {
@@ -5037,8 +5066,7 @@ void ManageTrail()
       ulong tk=PositionGetTicket(i); if(tk==0) continue;
       string s=PositionGetString(POSITION_SYMBOL);
       if(!Mgr(s)) continue;                               // another panel manages this symbol
-      if(!gT && !GlobalVariableCheck("TA_TR_"+(string)tk)) continue;
-      if(gT && !GlobalVariableCheck("TA_TR_"+(string)tk) && !MPass(s,PositionGetInteger(POSITION_MAGIC))) continue;
+      if(!AutoOn("TA_TR_",tk,gT && Pass(s,PositionGetInteger(POSITION_MAGIC)))) continue;   // v2.6.6: Off of this trade wins
       bool buy=(PositionGetInteger(POSITION_TYPE)==POSITION_TYPE_BUY);
       double pt=PtOf(s), open=PositionGetDouble(POSITION_PRICE_OPEN), sl=PositionGetDouble(POSITION_SL);
       int vi=FindVS(tk); if(vi>=0) sl=g_vs[vi].sl;         // v2.6.0: hidden SL/TP - the virtual level is moved
@@ -5076,9 +5104,7 @@ void ManageBE()
       ulong tk=PositionGetTicket(i); if(tk==0) continue;
       string s=PositionGetString(POSITION_SYMBOL);
       if(!Mgr(s)) continue;                               // another panel manages this symbol
-      bool own=GlobalVariableCheck("TA_BE_"+(string)tk);
-      if(!gB && !own) continue;
-      if(!own && !MPass(s,PositionGetInteger(POSITION_MAGIC))) continue;
+      if(!AutoOn("TA_BE_",tk,gB && Pass(s,PositionGetInteger(POSITION_MAGIC)))) continue;   // v2.6.6: Off of this trade wins
       bool buy=(PositionGetInteger(POSITION_TYPE)==POSITION_TYPE_BUY);
       double pt=PtOf(s), open=PositionGetDouble(POSITION_PRICE_OPEN), sl=PositionGetDouble(POSITION_SL);
       int vi=FindVS(tk); if(vi>=0) sl=g_vs[vi].sl;         // v2.6.0: hidden SL/TP - the virtual level is moved
