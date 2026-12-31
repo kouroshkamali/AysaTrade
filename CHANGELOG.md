@@ -6,11 +6,15 @@
 - **New:** *Pending expiry (min)* on the Guard page now applies to virtual pending orders too. The order is deleted at its expiry even while it is being retried or Algo Trading is off, and the reason is written to the Experts tab.
 - **Fix:** a virtual Limit order is deleted when the price is already past its SL. While less than half of the SL distance is left, it waits instead of opening right next to its SL.
 - **Fix:** the reason why a virtual order is waiting is logged at once. After several refused attempts it could take minutes to appear.
+- **Fix:** a virtual Stop order without an SL now waits too when the price is far past it (more than 30% of an average H1 candle). A virtual Stop also waits when the price is already past its TP.
+- **Fix:** when the prop-firm guard has blocked trading, the reason for deleting a triggered virtual order is logged.
 
 **Boxes on the chart**
 - **Fix:** the boxes of trades and orders no longer move sideways by themselves. An order takes the exact place of the Lines box, and a triggered order stays where it was until you move it.
+- **New:** the Lines tool opens at a free place, so it does not cover the boxes of other trades and orders.
 
 **When updating**
+- v2.6.7 was published twice on 2026-12-31. If you downloaded it earlier that day, download it again: the first file was 717,954 bytes.
 - The expiry is set when the order is placed. Virtual orders placed with an older version are kept, without an expiry.
 - Running the EA on several charts? Update all of them: older versions do not know the new virtual orders.
 

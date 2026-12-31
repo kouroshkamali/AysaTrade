@@ -3519,6 +3519,35 @@ int ClampX(int x)
    return x;
   }
 
+// v2.6.7: where the Lines box opens: its default place, or the nearest place where it covers no box of a trade / order of this
+// chart (an order takes over the place of the Lines box, so the next Lines box would open exactly on it). Only the Lines box
+// looks for a place; the boxes of trades and orders stay. No free place: the one that covers the fewest boxes
+void UsedX(int &a[],ulong id)
+  {
+   string n="TA_VX_"+(string)id; int k=ArraySize(a); ArrayResize(a,k+1);
+   a[k]=ClampX(GlobalVariableCheck(n)?(int)GlobalVariableGet(n):VX());
+  }
+int PlanFreeX()
+  {
+   int d=ClampX(VX(true)), w=VWd()+XMargin(), gap=8, mx=g_cw-w, mn=(int)MathMin(d,g_px+PWc()+12);
+   if(!Tg("t_posvis")) return d;                          // no boxes on the chart
+   int a[]; ArrayResize(a,0);
+   for(int i=PositionsTotal()-1;i>=0;i--)
+     { ulong tk=PositionGetTicket(i); if(tk>0 && PositionGetString(POSITION_SYMBOL)==_Symbol && (Tg("t_idall") || PositionGetInteger(POSITION_MAGIC)==(long)InpMagic)) UsedX(a,tk); }
+   for(int i=OrdersTotal()-1;i>=0;i--)
+     { ulong tk=OrderGetTicket(i); if(tk>0 && OrderGetString(ORDER_SYMBOL)==_Symbol && (Tg("t_idall") || OrderGetInteger(ORDER_MAGIC)==(long)InpMagic)) UsedX(a,tk); }
+   for(int i=0;i<ArraySize(g_vp);i++) if(SymOf(g_vp[i].sym)==_Symbol) UsedX(a,(ulong)g_vp[i].id);
+   int n=ArraySize(a), best=d, bh=-1;
+   for(int c=-1;c<2*n;c++)                                // the default place, then right and left of every box
+     {
+      int x=(c<0)?d:((c%2==0)?a[c/2]+w+gap:a[c/2]-w-gap), h=0;
+      if(c>=0 && (x<mn || x>mx)) continue;
+      for(int j=0;j<n;j++) if(MathAbs(x-a[j])<w) h++;
+      if(bh<0 || h<bh || (h==bh && MathAbs(x-d)<MathAbs(best-d))) { best=x; bh=h; }
+     }
+   return best;
+  }
+
 // v2.6.7 (owner's rule): the box of a trade / order never moves by itself, only with the mouse. The default place is therefore
 // stored the first time the box is drawn (before, it was computed on every pass, so it moved with the panel or the chart width).
 // ClampX only keeps a box visible on a narrower chart; the stored place does not change and comes back with the width.
@@ -3530,7 +3559,7 @@ int ItemX(string key)
    else if(GlobalVariableCheck("TA_VX_"+StringSubstr(key,1))) x=(int)GlobalVariableGet("TA_VX_"+StringSubstr(key,1));
    if(x<0)
      {
-      x=ClampX(VX(key=="PLAN"));
+      x=(key=="PLAN")?PlanFreeX():ClampX(VX());
       if(g_cw>=VWd()+XMargin()+100) SetItemX(key,x);      // not while the chart has no real size
      }
    return ClampX(x);
@@ -5461,16 +5490,26 @@ void ManageVS()
 // 2 = wait: too far past the entry, 3 = wait: the spread reaches the SL (the trade would be stopped at once)
 #define VP_LATE_STOP  0.3      // a Stop: at most this part of the SL distance past the entry (more risk than planned)
 #define VP_LATE_LIMIT 0.5      // a Limit: a better price, but at least half of the SL distance must be left
-int VPCheck(int t,double price,double sl,double ask,double bid)
+// range = VPRange(), only used for a Stop without SL
+int VPCheck(int t,double price,double sl,double tp,double ask,double bid,double range)
   {
    bool buy=(t==ORDER_TYPE_BUY_STOP||t==ORDER_TYPE_BUY_LIMIT), lim=(t==ORDER_TYPE_BUY_LIMIT||t==ORDER_TYPE_SELL_LIMIT);
    double dist=(sl>0)?(buy?price-sl:sl-price):0;
-   if(dist<=0) return 0;                                  // no SL (or an SL on the wrong side: the server decides)
-   if(lim && (buy?ask<=sl:bid>=sl)) return 1;
    double late=buy?(lim?price-ask:ask-price):(lim?bid-price:price-bid);      // how far the price went past the entry
+   if(tp>0 && (buy?(tp>price && bid>=tp):(tp<price && ask<=tp))) return 2;    // already past the TP: nothing left to win
+   if(dist<=0) return (!lim && range>0 && late>VP_LATE_STOP*range)?2:0;       // no SL (or on the wrong side: the server decides)
+   if(lim && (buy?ask<=sl:bid>=sl)) return 1;
    if(late>(lim?VP_LATE_LIMIT:VP_LATE_STOP)*dist) return 2;
    if(buy?bid<=sl:ask>=sl) return 3;
    return 0;
+  }
+// the distance a Stop without SL is measured with: the average size of the last 14 closed H1 candles, the same on every chart
+double VPRange(string s)
+  {
+   double sum=0; int n=0;
+   for(int i=1;i<=14;i++) { double h=iHigh(s,PERIOD_H1,i), l=iLow(s,PERIOD_H1,i); if(h>0 && l>0 && h>l) { sum+=h-l; n++; } }
+   if(n>=5) return sum/n;
+   return MathMax(Ed("e_slip")*PtOf(s),10*(SymbolInfoDouble(s,SYMBOL_ASK)-SymbolInfoDouble(s,SYMBOL_BID)))/VP_LATE_STOP;   // no history yet
   }
 void VPRqClear(int id) { string rq="TA_vp"+IntegerToString(id); RqClear(rq); RqClear(rq+"g"); RqClear(rq+"d"); RqClear(rq+"s"); }
 void VPDrop(int i,string why)
@@ -5505,8 +5544,9 @@ void ManageVP()
       if(t==ORDER_TYPE_SELL_STOP)  trig=(bid<=g_vp[i].price);
       if(t==ORDER_TYPE_SELL_LIMIT) trig=(bid>=g_vp[i].price);
       if(!trig) continue;
-      if(g_prBlocked) { DelVPat(i); continue; }
-      int chk=VPCheck(t,g_vp[i].price,g_vp[i].sl,ask,bid);
+      if(g_prBlocked) { VPDrop(i,L("prop limit reached, trading is blocked","حد پراپ پر شده و معامله قفل است")); continue; }   // v2.6.7: with the reason
+      bool nsl=(g_vp[i].sl<=0 && (t==ORDER_TYPE_BUY_STOP||t==ORDER_TYPE_SELL_STOP));
+      int chk=VPCheck(t,g_vp[i].price,g_vp[i].sl,g_vp[i].tp,ask,bid,nsl?VPRange(s):0);
       if(chk==1) { VPDrop(i,L("the price is already past its SL","قیمت از SL آن رد شده است")); continue; }
       string rq="TA_vp"+IntegerToString(g_vp[i].id);
       if(!RqDue(rq)) continue;                           // v2.6.3: a refused order is sent again after 3 s
