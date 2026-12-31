@@ -11,7 +11,7 @@
 //+------------------------------------------------------------------+
 #property copyright "Aysa Trade"
 #property link      "https://aysatrade.ir"
-#property version   "2.66"
+#property version   "2.67"
 #property description "Aysa Trade (آیسا ترید) - professional trade management panel for MetaTrader 5\nابزار حرفه‌ای مدیریت معاملات در متاتریدر ۵\nhttps://aysatrade.ir   info@aysatrade.ir"
 #include <Trade\Trade.mqh>
 #include <Canvas\Canvas.mqh>
@@ -19,7 +19,7 @@
 #define TA_NAME "Aysa Trade"
 #define TA_SITE "aysatrade.ir"
 #define TA_MAIL "info@aysatrade.ir"
-#define TA_VER "v2.6.6"
+#define TA_VER "v2.6.7"
 #define TA_CMT "Aysa Trade " TA_VER     // default order comment (fits the 31-character broker limit)
 
 enum ENUM_TA_LANG   { LANG_EN=0, LANG_FA=1 };
@@ -176,7 +176,8 @@ bool ParseColor(string s,color &c)
 
 //---------------------------------------------------------------- structs
 struct VStop    { ulong ticket; double sl; double tp; };
-struct VPend    { int id; int type; double price; double lot; double sl; double tp; uchar sym[16]; uchar cmt[24]; };
+struct VPend    { int id; int type; double price; double lot; double sl; double tp; uchar sym[16]; uchar cmt[24]; datetime exp; };   // exp = expiry, server time (0 = none)
+struct VPendV1  { int id; int type; double price; double lot; double sl; double tp; uchar sym[16]; uchar cmt[24]; };                 // file layout before v2.6.7
 struct PartPlan { ulong ticket; double initVol; double tpPrice[5]; double tpPct[5]; double slPrice[5]; double slPct[5]; int tpMask; int slMask; int beAfter; };
 struct TimeTask { datetime t; int act; double lot; double sl; double tp; int rep; uchar sym[16]; };
 struct TimeTaskV1 { datetime t; int act; double lot; double sl; double tp; int rep; };     // file layout before v2.4.5
@@ -353,7 +354,7 @@ string g_tipsEn[]={
  "e_gSpr|Maximum spread in points for a new MARKET order of the panel. Wider spread = the order is not sent (0 = off)",
  "e_gLot|Maximum volume of one new order of the panel. A bigger lot is not sent (0 = off)",
  "e_gTrd|Maximum number of new trades per server day (all symbols; trades opened outside the panel and waiting pending orders count too). When reached, the panel sends no new order (0 = off)",
- "e_gExp|Life of a new pending order in minutes; the broker deletes it after that (0 = no expiration). Not for virtual pending orders",
+ "e_gExp|Life of a new pending order in minutes; the broker deletes it after that (0 = no expiration). A virtual pending order is deleted by the EA, also while it is being retried",
  "b_gAtr|Set the SL box to ATR x multiplier (last closed candle of this chart's timeframe)","e_gAtrM|ATR multiplier","e_gAtrP|ATR period",
  "t_ssl|Smart SL: a HIDDEN (virtual) SL closes the trade only when a candle CLOSES beyond it (timeframe of the chart on which you turn this on), so a wick does not stop you out. WARNING: until the candle closes the loss can grow far past the SL",
  "t_avg|Line at the breakeven price of all positions of this symbol together (2 or more; swap and commission not included)",
@@ -618,7 +619,7 @@ string g_tips[]={
  "e_gSpr|حداکثر اسپرد (پوینت) برای سفارش Market جدید از پنل. اگر اسپرد بیشتر باشد سفارش فرستاده نمی‌شود (۰ = خاموش)",
  "e_gLot|حداکثر حجم یک سفارش جدید از پنل. لات بزرگ‌تر فرستاده نمی‌شود (۰ = خاموش)",
  "e_gTrd|حداکثر تعداد معامله جدید در هر روز سرور (همه نمادها؛ معاملات بیرون از پنل و سفارش‌های معلق منتظر هم شمرده می‌شوند). بعد از آن پنل سفارش جدید نمی‌فرستد (۰ = خاموش)",
- "e_gExp|عمر سفارش معلق جدید به دقیقه؛ بعد از آن بروکر سفارش را حذف می‌کند (۰ = بدون انقضا). برای سفارش معلق مجازی نیست",
+ "e_gExp|عمر سفارش معلق جدید به دقیقه؛ بعد از آن بروکر سفارش را حذف می‌کند (۰ = بدون انقضا). سفارش معلق مجازی را خود اکسپرت حذف می‌کند، حتی وسط تلاش دوباره",
  "b_gAtr|کادر SL را برابر ATR ضرب در ضریب می‌گذارد (آخرین کندل بسته‌شده تایم‌فریم همین نمودار)","e_gAtrM|ضریب ATR","e_gAtrP|دوره ATR",
  "t_ssl|Smart SL: حد ضرر مخفی (مجازی) فقط وقتی معامله را می‌بندد که یک کندل آن‌طرف SL بسته شود (تایم‌فریم نموداری که این دکمه را رویش روشن می‌کنید)، تا شدو کندل معامله را نبندد. هشدار: تا بسته شدن کندل، ضرر می‌تواند خیلی بیشتر از SL شود",
  "t_avg|خط قیمت سربه‌سر همه معاملات این نماد با هم (۲ معامله یا بیشتر؛ بدون سوآپ و کمیسیون)",
@@ -3097,8 +3098,10 @@ bool OpenOrder(bool buy,int ot,double slPts,double tpPts,double lot,string cmt,b
       int n=ArraySize(g_vp); ArrayResize(g_vp,n+1);
       g_vp[n].id=(int)(GetTickCount()%900000000)+n; g_vp[n].type=(int)type; g_vp[n].price=price; g_vp[n].lot=lot; g_vp[n].sl=sl; g_vp[n].tp=tp;
       StringToCharArray(s,g_vp[n].sym,0,15); StringToCharArray(cmt,g_vp[n].cmt,0,23);
-      PpoSave((ulong)g_vp[n].id);
-      ShowMsg("Virtual pending added @ "+DoubleToString(price,dg));
+      int vxm=(Find("TA_e_gExp")>=0)?(int)Ed("e_gExp"):0;      // v2.6.7: the Guard expiry counts for virtual orders too
+      g_vp[n].exp=(vxm>0)?CtNow()+vxm*60:0;
+      PpoSave((ulong)g_vp[n].id); PlanItemX((ulong)g_vp[n].id,cmt);
+      ShowMsg("Virtual pending added @ "+DoubleToString(price,dg)+(vxm>0?L(", expires ","، انقضا ")+TimeToString(g_vp[n].exp,TIME_DATE|TIME_MINUTES):""));
       if(conf) AfterOrder();
       return true;
      }
@@ -3122,7 +3125,7 @@ bool OpenOrder(bool buy,int ot,double slPts,double tpPts,double lot,string cmt,b
      { ShowMsg("Order failed: "+g_trade.ResultRetcodeDescription(),true); return false; }
    ulong key=(ot==0)?ResultPosId(s):g_trade.ResultOrder();
    if(vsl) { AddVS(key,sl,tp); SyncData(); }              // v2.6.5: the managing panel gets the hidden SL without waiting for the timer
-   PpoSave(key);
+   PpoSave(key); PlanItemX(key,cmt);
    // v2.6.3: the new trade's box takes the trades place (right of the Lines tool), not the Lines box place:
    // Lines stays on after the order, so the two boxes would cover each other
    ShowMsg(EnumToString(type)+" "+DoubleToString(lot,2)+" "+s+" OK"); Snd("ok.wav");
@@ -3516,20 +3519,44 @@ int ClampX(int x)
    return x;
   }
 
+// v2.6.7 (owner's rule): the box of a trade / order never moves by itself, only with the mouse. The default place is therefore
+// stored the first time the box is drawn (before, it was computed on every pass, so it moved with the panel or the chart width).
+// ClampX only keeps a box visible on a narrower chart; the stored place does not change and comes back with the width.
 int ItemX(string key)
   {
    int x=-1;
    if(key=="PLAN") x=g_pvx;
    else if(g_vdrag && g_vmoved && key==g_pvKey && g_pvX>=0) x=g_pvX;          // live position while dragging
    else if(GlobalVariableCheck("TA_VX_"+StringSubstr(key,1))) x=(int)GlobalVariableGet("TA_VX_"+StringSubstr(key,1));
-   if(x<0) x=VX(key=="PLAN");
+   if(x<0)
+     {
+      x=ClampX(VX(key=="PLAN"));
+      if(g_cw>=VWd()+XMargin()+100) SetItemX(key,x);      // not while the chart has no real size
+     }
    return ClampX(x);
   }
 
 void SetItemX(string key,int x)
   {
    x=ClampX(x);
-   if(key=="PLAN") g_pvx=x; else GlobalVariableSet("TA_VX_"+StringSubstr(key,1),x);
+   if(key=="PLAN") g_pvx=x; else GvSet("TA_VX_"+StringSubstr(key,1),x);
+  }
+// v2.6.7: a triggered virtual order gets a new ticket; its box stays exactly where it was. On a netting account the position
+// may have been open before: then it keeps its own place
+bool KeepsX(ulong to) { return AccountInfoInteger(ACCOUNT_MARGIN_MODE)!=ACCOUNT_MARGIN_MODE_RETAIL_HEDGING && GlobalVariableCheck("TA_VX_"+(string)to); }
+// v2.6.7 (owner's report): an order sent while the Lines box is shown takes over the place of that box (before, the Lines box
+// disappeared and the order's box appeared at the default place, right of the middle). Not for Time tasks
+void PlanItemX(ulong to,string cmt)
+  {
+   if(to==0 || !Tg("t_lines") || cmt=="TimeMgr" || KeepsX(to)) return;
+   GvSet("TA_VX_"+(string)to,ItemX("PLAN"));
+  }
+void MoveItemX(ulong from,ulong to)
+  {
+   string a="TA_VX_"+(string)from, b="TA_VX_"+(string)to;
+   if(from==0 || to==0 || !GlobalVariableCheck(a)) return;
+   if(!KeepsX(to)) GvSet(b,GlobalVariableGet(a));
+   GlobalVariableDel(a);
   }
 
 // price -> y; levels outside the visible chart are pinned to the top / bottom edge (off = -1 / +1)
@@ -5430,14 +5457,48 @@ void ManageVS()
      }
   }
 
+// v2.6.7: may a triggered virtual order be opened now?  0 = yes, 1 = never (the price is already past its SL),
+// 2 = wait: too far past the entry, 3 = wait: the spread reaches the SL (the trade would be stopped at once)
+#define VP_LATE_STOP  0.3      // a Stop: at most this part of the SL distance past the entry (more risk than planned)
+#define VP_LATE_LIMIT 0.5      // a Limit: a better price, but at least half of the SL distance must be left
+int VPCheck(int t,double price,double sl,double ask,double bid)
+  {
+   bool buy=(t==ORDER_TYPE_BUY_STOP||t==ORDER_TYPE_BUY_LIMIT), lim=(t==ORDER_TYPE_BUY_LIMIT||t==ORDER_TYPE_SELL_LIMIT);
+   double dist=(sl>0)?(buy?price-sl:sl-price):0;
+   if(dist<=0) return 0;                                  // no SL (or an SL on the wrong side: the server decides)
+   if(lim && (buy?ask<=sl:bid>=sl)) return 1;
+   double late=buy?(lim?price-ask:ask-price):(lim?bid-price:price-bid);      // how far the price went past the entry
+   if(late>(lim?VP_LATE_LIMIT:VP_LATE_STOP)*dist) return 2;
+   if(buy?bid<=sl:ask>=sl) return 3;
+   return 0;
+  }
+void VPRqClear(int id) { string rq="TA_vp"+IntegerToString(id); RqClear(rq); RqClear(rq+"g"); RqClear(rq+"d"); RqClear(rq+"s"); }
+void VPDrop(int i,string why)
+  {
+   string s=SymOf(g_vp[i].sym), p=DoubleToString(g_vp[i].price,DgOf(s));
+   VPRqClear(g_vp[i].id); DelVPat(i);
+   ShowMsg(L("Virtual pending "+s+" @ "+p+" deleted: ","سفارش مجازی "+s+" @ "+p+" حذف شد: ")+why,true);
+  }
+// v2.6.7: expired virtual orders. Called before anything is sent, so a retry can never open an expired order, and from the
+// timer, so it also works without ticks and with Algo Trading off
+void VPExpire()
+  {
+   if(!g_acctUp) return;
+   datetime now=CtNow();
+   for(int i=ArraySize(g_vp)-1;i>=0;i--)
+      if(g_vp[i].exp>0 && now>=g_vp[i].exp && Mgr(SymOf(g_vp[i].sym))) VPDrop(i,L("expired (Guard, Pending expiry)","منقضی شد (محافظ، Pending expiry)"));
+  }
+
 void ManageVP()
   {
    if(!g_acctUp) return;                                  // v2.6.5: account not loaded yet
+   VPExpire();
    for(int i=ArraySize(g_vp)-1;i>=0;i--)
      {
       string s=SymOf(g_vp[i].sym);
       if(!Mgr(s)) continue;                               // only one panel may trigger it (no double position)
       double ask=SymbolInfoDouble(s,SYMBOL_ASK), bid=SymbolInfoDouble(s,SYMBOL_BID);
+      if(ask<=0 || bid<=0) continue;                      // v2.6.7: no quote yet (0 would look like a very low price)
       int t=g_vp[i].type; bool trig=false, buy=(t==ORDER_TYPE_BUY_STOP||t==ORDER_TYPE_BUY_LIMIT);
       if(t==ORDER_TYPE_BUY_STOP)   trig=(ask>=g_vp[i].price);
       if(t==ORDER_TYPE_BUY_LIMIT)  trig=(ask<=g_vp[i].price);
@@ -5445,18 +5506,20 @@ void ManageVP()
       if(t==ORDER_TYPE_SELL_LIMIT) trig=(bid>=g_vp[i].price);
       if(!trig) continue;
       if(g_prBlocked) { DelVPat(i); continue; }
+      int chk=VPCheck(t,g_vp[i].price,g_vp[i].sl,ask,bid);
+      if(chk==1) { VPDrop(i,L("the price is already past its SL","قیمت از SL آن رد شده است")); continue; }
       string rq="TA_vp"+IntegerToString(g_vp[i].id);
       if(!RqDue(rq)) continue;                           // v2.6.3: a refused order is sent again after 3 s
       // v2.6.5: the guards and the risk are checked again now; a Stop whose price was left far behind (EA was off, gap) would
       // enter with a much bigger risk than planned. The order is kept and opens when the conditions fit.
       {
-       string why="";
-       double late=(t==ORDER_TYPE_BUY_STOP)?ask-g_vp[i].price:((t==ORDER_TYPE_SELL_STOP)?g_vp[i].price-bid:0), dist=(g_vp[i].sl>0)?MathAbs(g_vp[i].price-g_vp[i].sl):0;
-       if(!GuardOK(s,0,g_vp[i].lot,true)) why=L("Guard limit (spread / lot / trades per day)","حد محافظ (اسپرد / لات / تعداد روز)");
-       else if(dist>0 && late>0.3*dist) why=L("the price is too far past the entry","قیمت خیلی از نقطه ورود رد شده");
+       string why="", wk="";                              // v2.6.7: each reason has its own counter, so a new reason is reported at once
+       if(!GuardOK(s,0,g_vp[i].lot,true)) { wk="g"; why=L("Guard limit (spread / lot / trades per day)","حد محافظ (اسپرد / لات / تعداد روز)"); }
+       else if(chk==2) { wk="d"; why=L("the price is too far past the entry","قیمت خیلی از نقطه ورود رد شده"); }
+       else if(chk==3) { wk="s"; why=L("the spread reaches its SL","اسپرد به SL آن می‌رسد"); }
        if(why!="")
          {
-          int f=RqFail(rq);
+          RqWait(rq); int f=RqFail(rq+wk);
           if(f==1 || f%200==0) ShowMsg(L("Virtual pending "+s+" waits: ","سفارش مجازی "+s+" منتظر است: ")+why,true);
           continue;
          }
@@ -5473,7 +5536,8 @@ void ManageVP()
       bool ok=g_trade.PositionOpen(s,buy?ORDER_TYPE_BUY:ORDER_TYPE_SELL,v.lot,px,vsl?0:v.sl,vsl?0:v.tp,cmt);
       if(TradeDone(ok))
         {
-         RqClear(rq);
+         VPRqClear(v.id);
+         MoveItemX((ulong)v.id,ResultPosId(s));
          if(vsl) AddVS(ResultPosId(s),v.sl,v.tp);
          for(int q=1;q<=5;q++)                              // part levels moved on the Lines tool follow the trade
            {
@@ -5500,7 +5564,7 @@ void ManageVP()
       else
         {
          // no clear answer (timeout, unknown result): the order may have been opened, so it is NOT sent again
-         RqClear(rq);
+         VPRqClear(v.id);
          ShowMsg(L("Virtual pending "+s+": no clear answer ("+g_trade.ResultRetcodeDescription()+"). Check the open positions",
                    "سفارش مجازی "+s+": پاسخ روشنی نیامد ("+g_trade.ResultRetcodeDescription()+"). معاملات باز را بررسی کنید"),true);
         }
@@ -5819,7 +5883,11 @@ void CleanGV()
       else if(pre=="TA_OC_" || pre=="TA_TR_" || pre=="TA_BE_" || pre=="TA_CL_" || pre=="TA_LE_" || pre=="TA_LS_" || pre=="TA_LT_" || pre=="TA_VX_" || pre=="TA_HV_" || pre=="TA_TS_" || pre=="TA_BT_" || pre=="TA_RR_" || pre=="TA_SV_" || pre=="TA_ST_" || pre=="TA_AP_" || pre=="TA_AT_" ||
               pre=="TA_P1_" || pre=="TA_P2_" || pre=="TA_P3_" || pre=="TA_P4_" || pre=="TA_P5_" ||
               pre=="TA_S1_" || pre=="TA_S2_" || pre=="TA_S3_" || pre=="TA_S4_" || pre=="TA_S5_")
-        { if(!Alive(tk)) GlobalVariableDel(n); }
+        {
+         // v2.6.7: only when it is missing for longer: an order placed on another chart a moment ago may not be known here yet
+         if(Alive(tk)) GoneClear("g"+n);
+         else if(GoneFor("g"+n)) { GoneClear("g"+n); GlobalVariableDel(n); }
+        }
      }
   }
 
@@ -5979,10 +6047,25 @@ bool LoadArr(string nm,T &a[])
 
 long g_dataAcc=0;                       // v2.6.5: account whose virtual orders / plans are in memory (not simply "the login now")
 string FN(string t) { return "TA_"+(string)g_dataAcc+"_"+t+".bin"; }
-bool SaveFiles() { bool a=SaveArr(FN("vs"),g_vs), b=SaveArr(FN("vp"),g_vp), c=SaveArr(FN("pl"),g_pl), d=SaveArr(FN("tt2"),g_tt); return a && b && c && d; }
+bool SaveFiles() { bool a=SaveArr(FN("vs"),g_vs), b=SaveArr(FN("vp2"),g_vp), c=SaveArr(FN("pl"),g_pl), d=SaveArr(FN("tt2"),g_tt); return a && b && c && d; }
+// v2.6.7: virtual orders have an expiry (file "vp2"). Orders saved by v2.6.6 or older (file "vp") are taken over without one.
+// The old file is deleted only after the new one is written, so an older version cannot bring finished orders back
+bool LoadVP(VPend &a[])
+  {
+   if(FileIsExist(FN("vp2")) || !FileIsExist(FN("vp"))) return LoadArr(FN("vp2"),a);
+   VPendV1 o[]; if(!LoadArr(FN("vp"),o)) return false;
+   int n=ArraySize(o); ArrayResize(a,n);
+   for(int i=0;i<n;i++)
+     {
+      a[i].id=o[i].id; a[i].type=o[i].type; a[i].price=o[i].price; a[i].lot=o[i].lot; a[i].sl=o[i].sl; a[i].tp=o[i].tp; a[i].exp=0;
+      ArrayCopy(a[i].sym,o[i].sym); ArrayCopy(a[i].cmt,o[i].cmt);
+     }
+   if(SaveArr(FN("vp2"),a)) FileDelete(FN("vp")); else FileDelete(FN("vp2"));      // not written: the old file stays and is read again
+   return true;
+  }
 bool LoadFiles()
   {
-   bool a=LoadArr(FN("vs"),g_vs), b=LoadArr(FN("vp"),g_vp), c=LoadArr(FN("pl"),g_pl), d=LoadArr(FN("tt2"),g_tt);
+   bool a=LoadArr(FN("vs"),g_vs), b=LoadVP(g_vp), c=LoadArr(FN("pl"),g_pl), d=LoadArr(FN("tt2"),g_tt);
    if(!FileIsExist(FN("tt2")) && FileIsExist(FN("tt")))      // tasks saved by v2.4.4 or older: they get this chart's symbol
      {
       TimeTaskV1 o[]; LoadArr(FN("tt"),o);
@@ -6136,7 +6219,7 @@ void SyncData(bool wait=false)
    if(other)                                              // another panel saved since our last pass
      {
       VStop f1[]; VPend f2[]; PartPlan f3[]; TimeTask f4[];
-      if(!LoadArr(FN("vs"),f1) || !LoadArr(FN("vp"),f2) || !LoadArr(FN("pl"),f3) || !LoadArr(FN("tt2"),f4)) { DataUnlock(); return; }
+      if(!LoadArr(FN("vs"),f1) || !LoadVP(f2) || !LoadArr(FN("pl"),f3) || !LoadArr(FN("tt2"),f4)) { DataUnlock(); return; }
       if(mine) { Merge3(g_vs,g_vs0,f1); Merge3(g_vp,g_vp0,f2); Merge3(g_pl,g_pl0,f3); MergeTasks(g_tt,g_tt0,f4); }
       else     { CopyArr(g_vs,f1); CopyArr(g_vp,f2); CopyArr(g_pl,f3); CopyArr(g_tt,f4); }
       // the file is the new common version, also when the save below fails
@@ -6837,7 +6920,7 @@ void OnTimer()
    UpdateCandleTimer(); DS(21,"CandleTimer",ts);
    ManageTasks();    DS(2,"ManageTasks",ts);
    DocCapture();     DS(3,"DocCapture",ts);
-   ManageVS();       DS(4,"ManageVS",ts);
+   VPExpire(); ManageVS(); DS(4,"ManageVS",ts);
    if(g_master) ManageOCO(); DS(5,"ManageOCO",ts);
    CheckCaps();
    ManageProp();     DS(6,"ManageProp",ts);

@@ -1,5 +1,19 @@
 # Changelog
 
+## v2.6.7 – virtual pending orders and chart boxes (2026-12-31)
+
+**Virtual pending orders**
+- **New:** *Pending expiry (min)* on the Guard page now applies to virtual pending orders too. The order is deleted at its expiry even while it is being retried or Algo Trading is off, and the reason is written to the Experts tab.
+- **Fix:** a virtual Limit order is deleted when the price is already past its SL. While less than half of the SL distance is left, it waits instead of opening right next to its SL.
+- **Fix:** the reason why a virtual order is waiting is logged at once. After several refused attempts it could take minutes to appear.
+
+**Boxes on the chart**
+- **Fix:** the boxes of trades and orders no longer move sideways by themselves. An order takes the exact place of the Lines box, and a triggered order stays where it was until you move it.
+
+**When updating**
+- The expiry is set when the order is placed. Virtual orders placed with an older version are kept, without an expiry.
+- Running the EA on several charts? Update all of them: older versions do not know the new virtual orders.
+
 ## v2.6.6 – trailing and breakeven per trade (2026-12-23)
 
 - **New:** trailing and breakeven can be switched off for a single trade. In the trade's **...** menu the *Trailing Stop* and *Break Even* rows now have three states: **Global** (follows the button on the page), **On** and **Off**. Before, this was not possible while the general button was on.
