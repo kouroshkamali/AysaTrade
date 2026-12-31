@@ -1,6 +1,7 @@
 # Publishes a GitHub Release when release/VERSION names a version that has no release yet:
 # AysaTrade.ex5 + the two PDF guides, with that version's section of CHANGELOG.md as the text.
 # If the version is already released, nothing is published: the job only tests itself with a hidden draft that it deletes again.
+# Second build under the same version number: run it by hand with "replace" on. It puts the files, the notes and the tag of the existing release on this commit.
 name: Publish release
 
 on:
@@ -8,6 +9,11 @@ on:
     branches: [main]
     paths: ["release/**", ".github/workflows/release.yml"]
   workflow_dispatch:
+    inputs:
+      replace:
+        description: Replace the files of the existing release of this version
+        type: boolean
+        default: false
 
 concurrency:
   group: release
@@ -22,6 +28,7 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
+      REPLACE: ${{ inputs.replace || false }}
     steps:
       - uses: actions/checkout@v6
         with:
@@ -34,7 +41,12 @@ jobs:
           R="$RUNNER_TEMP/rel"; VER="$(cat "$R/version.txt")"; TITLE="$(cat "$R/title.txt")"
           FILES=(release/AysaTrade.ex5 docs/AysaTrade-Guide-FA.pdf docs/AysaTrade-Guide-EN.pdf)
           TAGS="$(gh api --paginate "repos/$GH_REPO/releases" --jq '.[].tag_name')"
-          if grep -qxF "$VER" <<<"$TAGS"; then
+          if grep -qxF "$VER" <<<"$TAGS" && [ "$REPLACE" = true ]; then
+            gh release upload "$VER" "${FILES[@]}" --clobber
+            gh api -X PATCH "repos/$GH_REPO/git/refs/tags/$VER" -f sha="$GITHUB_SHA" -F force=true >/dev/null
+            gh release edit "$VER" --title "$TITLE" --notes-file "$R/notes.md"
+            echo "::notice title=Replaced::$VER now has the files of $GITHUB_SHA"
+          elif grep -qxF "$VER" <<<"$TAGS"; then
             T="selftest-$GITHUB_RUN_ID"
             trap 'gh release delete "$T" --yes || true' EXIT
             gh release create "$T" "${FILES[@]}" --draft --target "$GITHUB_SHA" --title "$TITLE" --notes-file "$R/notes.md"
